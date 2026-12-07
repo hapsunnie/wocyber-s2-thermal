@@ -1,0 +1,67 @@
+--- s2.dts	2026-12-07 19:47:39.778190000 +0800
++++ s2-r1.check.dts	2026-12-07 19:48:23.448449000 +0800
+@@ -1947,21 +1947,29 @@
+ 			trips {
+ 
+ 				cpu_alert0 {
+-					temperature = <0x124f8>;
+-					hysteresis = <0x7d0>;
+-					type = "passive";
++					temperature = <0x11170>;
++					hysteresis = <0xbb8>;
++					type = "active";
+ 					phandle = <0x9c>;
+ 				};
+ 
+ 				cpu_alert1 {
++					temperature = <0x124f8>;
++					hysteresis = <0xbb8>;
++					type = "active";
++					phandle = <0x102>;
++				};
++
++				cpu_alert2 {
+ 					temperature = <0x14c08>;
+ 					hysteresis = <0x7d0>;
+ 					type = "passive";
++					phandle = <0x103>;
+ 				};
+ 
+ 				cpu_crit {
+-					temperature = <0x1c138>;
+-					hysteresis = <0x7d0>;
++					temperature = <0x17318>;
++					hysteresis = <0x00>;
+ 					type = "critical";
+ 				};
+ 			};
+@@ -1969,13 +1977,18 @@
+ 			cooling-maps {
+ 
+ 				map0 {
+-					trip = <0x9c>;
++					trip = <0x103>;
+ 					cooling-device = <0x0d 0xffffffff 0xffffffff 0x0e 0xffffffff 0xffffffff 0x0f 0xffffffff 0xffffffff 0x10 0xffffffff 0xffffffff>;
+ 				};
+ 
+ 				map1 {
+ 					trip = <0x9c>;
+-					cooling-device = <0x101 0x00 0x05>;
++					cooling-device = <0x101 0x00 0x02>;
++				};
++
++				map2 {
++					trip = <0x102>;
++					cooling-device = <0x101 0x03 0x05>;
+ 				};
+ 			};
+ 		};
+@@ -2027,7 +2040,7 @@
+ 		clock-names = "tsadc\0apb_pclk";
+ 		resets = <0x12 0x181 0x12 0x182 0x12 0x1d7>;
+ 		rockchip,grf = <0x23>;
+-		rockchip,hw-tshut-temp = <0x17318>;
++		rockchip,hw-tshut-temp = <0x19a28>;
+ 		pinctrl-names = "default\0sleep";
+ 		pinctrl-0 = <0x9f>;
+ 		pinctrl-1 = <0xa0>;
