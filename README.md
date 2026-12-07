@@ -8,7 +8,7 @@ Wocyber 智小惠 S2（`Rockchip RK3568 WITXIAOHUI S2 Board NAS`）的 CPU 温�
 
 这套系统带自愈脚本（`s2-dtb-guard`）：开机与运行中都会比对 `/boot/dtb/rockchip/*.dtb` 与 `/var/lib/s2-dtb-guard/dtb.ref` 的 SHA256，不一致就从 ref 回填。
 
-所以裸拷 dtb 会被几秒内改回去，而且 `fdtfile` 指向的副本也要一起换。**必须走自愈包自己的通道**，让白名单和 dtb 二进制同时更新——本仓库的两个自愈包（1.0.1 与 1.1.17-r12）都是做这件事的。
+所以裸拷 dtb 会被几秒内改回去，而且 `fdtfile` 指向的副本也要一起换。**必须走自愈包自己的通道**，让白名单和 dtb 二进制同时更新——本仓库的 `pkg/S2自愈最小包-1.1.17-合规版-r12.run` 就是做这件事的。
 
 ## DTB 改了什么（r1）
 
@@ -66,6 +66,43 @@ sha256sum /boot/dtb/rockchip/rk3568-witxiaohui-s2.dtb
 # 应为 22c42fe1fef16c6d451d967bdec073de0dc0308b5b03db3672c134f39c667475
 ```
 
+## NPU 修复（可选，只针对应用层）
+
+r1 的 DTB 里 NPU 链路已经是通的，不需要再改 dtb：`npu@fde40000` status `okay`、`reg = 0xa000`（已收窄，避开与 iommu 的 `-EBUSY`）、`iommu@fde4b000` status `okay`、`bus-npu` status `okay`、`vdd_npu`（DCDC_REG4）`always-on` + `boot-on`。开机后 `/dev/dri/renderD128` 就绪，`dmesg` 里能看到 `rknpu iommu is enabled`。
+
+剩下两个是软件层问题，DTB 修不到：
+
+1. fnOS 监控面板有 NPU 栏，但一直显示 0%
+2. 相册点「使用人脸识别」时回退到 CPU/ONNX，根本没调用 NPU
+
+原因是 RK3568 是 **RKNPU lite**，不支持 `--rknn_core_mask`；而 `ai_manager` 把首次启动失败写进了 `failedBootCmdCache`，之后即使 `core_mask` 问题消失也会永久走 ONNX，重启服务都清不掉。
+
+`pkg/fnos_s2_npu_fix.sh` 就是修这两点，全部幂等、可回退：
+
+- `txt2vec` / `img2vec` 换成剥掉 `--rknn_core_mask` 的包装器，原程序备份为 `*.real`
+- `face_det` 换成把 `ai_manager` 下发的 ONNX 启动命令改写为 RKNN 的包装器，绕过失败记忆
+- 重启 `ai_manager`、`sysinfo_service`、`resmon_service`
+
+```bash
+# 安装 / 重装
+sudo bash fnos_s2_npu_fix.sh
+
+# 回退到修复前（还原 *.real、libhwinfo.so.0 指回 0.8）
+sudo bash fnos_s2_npu_fix.sh rollback
+```
+
+装完去相册重新点一次「使用人脸识别」，再确认真的走了 NPU：
+
+```bash
+# 有输出即说明 NPU 在工作（空闲时为 0）
+cat /proc/rknpu/load
+
+# 看到 model_format:RKNN 和 RKNN pools loaded 即为成功
+grep -aE 'model_format:|RKNN pools' /usr/trim/logs/ai_manager/com.trim.face_det/stdout.log | tail -5
+```
+
+两点说明：脚本只碰 `/usr/trim/lib/ai_manager` 下的三个可执行文件和 `libhwinfo.so.0` 的软链，不写 dtb、不改内核参数；`ai_manager` 若随 OTA 升级被整体替换，包装器会被覆盖，重跑一次脚本即可。
+
 ## 文件说明
 
 | 仓内路径 | Release 资产名 | 说明 |
@@ -74,12 +111,13 @@ sha256sum /boot/dtb/rockchip/rk3568-witxiaohui-s2.dtb
 | `dtb/rk3568-witxiaohui-s2-r1.dtb` | — | r1（74747 B） |
 | `dtb/rk3568-witxiaohui-s2-r1.dts` | — | r1 反编译文本，带中文注释 |
 | `dtb/r1.patch.diff` | — | orig → r1 的完整补丁 |
-| `pkg/S2自愈最小包-1.0.1.run` | `S2-dtb-selfheal-1.0.1.run` | 真正最小版：只落 dtb + 锁 `fdtfile` + 开机扫盘（23416 B） |
 | `pkg/S2自愈最小包-1.1.17-合规版-r12.run` | `S2-dtb-selfheal-1.1.17-r12.run` | 含 r1 DTB 的自愈包，带 `s2-dtb-guard` 白名单（86383 B） |
+| `pkg/S2自愈最小包-1.0.1.run` | `S2-dtb-selfheal-1.0.1.run` | 真正最小版：只落 dtb + 锁 `fdtfile` + 开机扫盘（23416 B） |
 | `pkg/S2硬件管家-2.0.1.fpk` | `S2-HW-Manager-2.0.1.fpk` | 硬件管家 2.0.1（242481 B） |
-| `SHA256SUMS.txt` | — | 上述 7 个文件的校验值 |
+| `pkg/fnos_s2_npu_fix.sh` | `fnos_s2_npu_fix.sh` | NPU 应用层修复脚本，安装 / rollback（8494 B） |
+| `SHA256SUMS.txt` | — | 上述 8 个文件的校验值 |
 
-Release 资产名只支持 ASCII，上传到 [Releases](https://github.com/hapsunnie/wocyber-s2-thermal/releases/tag/r1) 时中文被剥掉，所以改用了英文名。**资产文件与仓内 `pkg/` 下同名中文文件字节完全一致**，SHA256 也相同（1.0.1 `3ef9d95f…4f71e2`、1.1.17-r12 `a80f31d1…66e78e`、管家 `da9529e2…fed629e`）。从 Release 下载后想按中文名安装，改回原名即可，fpk 与 run 都不检查文件名。
+Release 资产名只支持 ASCII，上传到 [Releases](https://github.com/hapsunnie/wocyber-s2-thermal/releases/tag/r1) 时中文被剥掉，所以改用了英文名。**资产文件与仓内 `pkg/` 下同名中文文件字节完全一致**，SHA256 也相同（1.0.1 `3ef9d95f…4f71e2`、1.1.17-r12 `a80f31d1…66e78e`、管家 `da9529e2…fed629e`、NPU 脚本 `2cf6f777…a683c2`）。从 Release 下载后想按中文名安装，改回原名即可，fpk 与 run 都不检查文件名。
 
 文件名带中文，`git status` 里显示为转义码的话执行一次：
 
