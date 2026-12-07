@@ -20,12 +20,13 @@ Wocyber 智小惠 S2（`Rockchip RK3568 WITXIAOHUI S2 Board NAS`）的 CPU 温�
 改动明细见 `dtb/r1.patch.diff`，只有 3 个 hunk、8 处改动；节点数 563 → 565（新增 `cpu_alert2` 与 `map2`），属性 2331 → 2338。
 ## 安装顺序
 先 DTB，再应用。顺序反了，应用卡片上写的新分档和内核实际行为会对不上。
-### 三个自愈包怎么选
+### 自愈包怎么选
 | 包 | 装了什么 | 什么时候用 |
 | --- | --- | --- |
 | `S2-dtb-selfheal-1.0.2.run` | 落 dtb（`rk3568-witxiaohui-s2.dtb` 与 `rk3568-nanopi-r5s.dtb` 各一份）、锁 `/boot/fnEnv.txt` 的 `fdtfile`、开机立刻扫盘、补一份 `/var/lib/s2-dtb-guard/dtb.ref`；并带 `fix-fnenv` **开机自检修复**——每次开机按 sha256 核对 dtb 与 fdtfile，不符就回填，需要时排期重启 | 只要新温控，不需要运行期实时盯守 |
 | `S2-dtb-selfheal-1.0.4.run` | 1.0.2 的全部 + 运行期实时监测（只盯 `/boot/fnEnv.txt` 与 `/boot/dtb/rockchip`，不做对手压制），且**装完立刻 start `.path`**，不用重启、不用手敲命令 | 想要 OTA 覆盖后几秒内就被纠正，又不想引入 r13 的白名单体系 |
 | `S2-dtb-selfheal-1.1.17-r13.run` | 1.0.2 的全部 + `s2-dtb-guard` 白名单守卫，OTA 覆盖后自动回填 r1；卸载时保留公共底座（`fix-fnenv` / `drivetemp.conf` 等），不再连根拔 | 已经跑 1.1.17 体系、担心 OTA 把 dtb 冲掉 |
+| `S2-dtb-selfheal-1.1.17-r14.run` | r13 的全部 + 内嵌 `s2-boot-watch` 三件套（只盯 `/boot/fnEnv.txt` 与 `/boot/dtb/rockchip`），装完当场 start；卸载时一并保留，所以**装它再卸载 = 退到 1.0.4 档位**（开机自检 + 运行期监测） | r13 的完整超集：既要守卫、又要卸载后仍留实时监测 |
 两个包里的 dtb 是同一份（`22c42fe1…`），先装哪个都行；即使都装上也不冲突，守卫比对的正是这份，不会来回刷。
 从 Release 下载的包文件名是英文（如 `S2-dtb-selfheal-1.0.2.run`），直接执行即可，自愈包与 fpk 都不校验自身文件名。
 ```bash
@@ -95,6 +96,27 @@ sudo bash S2-dtb-selfheal-1.0.4.run              # 安装，或直接覆盖 1.0.
 sudo bash S2-dtb-selfheal-1.0.4.run --status    # 只看现状
 sudo bash S2-dtb-selfheal-1.0.4.run --revert    # 还原（先 stop 再拆）
 ```
+## r14 发布（heal-r14）
+[r14](https://github.com/hapsunnie/wocyber-s2-thermal/releases/tag/heal-r14) 把 1.0.4 的实时监测三件套并进合规版，解决一个不对称：r13 卸载后落在 1.0.2 档（有开机自检、没有运行期盯守），而想要运行期监测就得再装一遍 1.0.4。
+
+| Release 资产 | 版本 | SHA256（前 8 位） | 说明 |
+| --- | --- | --- | --- |
+| `S2-dtb-selfheal-1.1.17-r14.run` | 1.1.17-r14 | `50a7e21a` | r13 + `s2-boot-watch.sh/.service/.path`（与 1.0.4 逐字节相同），装完 `[8.1]` 当场启动并验收；卸载保留三件套并把 `.path` 起回来 |
+
+卸载后的档位对比：装 r12 卸完剩残骸；装 r13 卸完 = 1.0.2；**装 r14 卸完 = 1.0.4**（`fix-fnenv` + `s2-boot-watch` 都在跑）。盘上本来没有 watcher 的机器（从未装过 1.0.3/1.0.4），装 r14 再卸仍是 1.0.2，卸载流程会明确 ⚠ 提示。
+
+实现要点（守卫脚本 `s2-dtb-guard.sh` 一字未动，改动全在头部编排与 conf）：
+1. 安装期先停 watcher，`[7]` 守卫 `--boot` 写完 fnEnv 之后才在 `[8.1]` 起来，避免自家 watcher 与守卫 `enforce` 抢同一个 fnEnv；
+2. `s2-dtb-guard.conf` 的 `SELF_UNITS` / `SELF_SCRIPTS` 显式收进 watcher，从「靠 `has_write` 判否侥幸放过」变成明确豁免；
+3. 卸载 `step7` 增两条校验（保留的 `s2-boot-watch.sh` 语法通过、`.path` 在位且已启用，链接缺失当场补建），收尾起回 watcher 并验 `is-active`。
+
+```bash
+sudo bash S2-dtb-selfheal-1.1.17-r14.run              # 全新安装（守卫 + 实时监测）
+sudo bash S2-dtb-selfheal-1.1.17-r14.run --uninstall --yes   # 退回最小档，卸完是 1.0.4
+sudo bash S2-dtb-selfheal-1.1.17-r14.run --status
+bash S2-dtb-selfheal-1.1.17-r14.run --check           # 免 root，清单 15 项
+```
+
 ## 刷机镜像（img-1011）
 [img-1011](https://github.com/hapsunnie/wocyber-s2-thermal/releases/tag/img-1011) 是基于 fnOS `1.2.1011`（wocyber-s2 / 3132）底图、离线嵌入 1.0.2 后的整机镜像，刷完即带 r1 DTB 与自愈底座，不需要再敲命令。
 | Release 资产 | 大小 | 内容 |
@@ -121,7 +143,7 @@ sudo bash S2-dtb-selfheal-1.0.4.run --revert    # 还原（先 stop 再拆）
 | `pkg/S2自愈最小包-1.0.1.run` | `S2-dtb-selfheal-1.0.1.run` | 真正最小版：只落 dtb + 锁 `fdtfile` + 开机扫盘（23416 B，r1 时代产物） |
 | `pkg/S2硬件管家-2.0.1.fpk` | `S2-HW-Manager-2.0.1.fpk` | 硬件管家 2.0.1（242883 B，r1 时代产物） |
 | `pkg/fnos_s2_npu_fix.sh` | `fnos_s2_npu_fix.sh` | NPU 应用层修复脚本，安装 / rollback（8494 B） |
-| `SHA256SUMS.txt` | — | 上述文件与 r2 三件套的校验值 |
+| `SHA256SUMS.txt` | — | 上述文件与历次 Release 资产的校验值 |
 r2 的 2.0.3 / r13 / 1.0.2 目前只作为 Release 资产提供，仓内 `pkg/` 仍是 r1 时代的三个文件，两者不冲突（文件名不同）。Release 资产名只支持 ASCII，所以改用了英文名；**资产文件与本地成品字节完全一致**，从 Release 下载后想按中文名安装，改回原名即可，fpk 与 run 都不检查文件名。
 文件名带中文，`git status` 里显示为转义码的话执行一次：
 ```bash
