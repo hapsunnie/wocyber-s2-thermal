@@ -8,7 +8,7 @@ Wocyber 智小惠 S2（`Rockchip RK3568 WITXIAOHUI S2 Board NAS`）的 CPU 温�
 
 这套系统带自愈脚本（`s2-dtb-guard`）：开机与运行中都会比对 `/boot/dtb/rockchip/*.dtb` 与 `/var/lib/s2-dtb-guard/dtb.ref` 的 SHA256，不一致就从 ref 回填。
 
-所以裸拷 dtb 会被几秒内改回去，而且 `fdtfile` 指向的副本也要一起换。**必须走自愈包自己的通道**，让白名单和 dtb 二进制同时更新——本仓库的 `pkg/S2自愈最小包-1.1.17-合规版-r12.run` 就是做这件事的。
+所以裸拷 dtb 会被几秒内改回去，而且 `fdtfile` 指向的副本也要一起换。**必须走自愈包自己的通道**，让白名单和 dtb 二进制同时更新——本仓库的两个自愈包（1.0.1 与 1.1.17-r12）都是做这件事的。
 
 ## DTB 改了什么（r1）
 
@@ -34,15 +34,29 @@ Wocyber 智小惠 S2（`Rockchip RK3568 WITXIAOHUI S2 Board NAS`）的 CPU 温�
 
 先 DTB，再应用。顺序反了，应用卡片上写的新分档和内核实际行为会对不上。
 
-从 Release 下载的包文件名是英文（如 `S2-dtb-selfheal-1.1.17-r12.run`），直接执行即可，自愈包与 fpk 都不校验自身文件名。
+### 两个自愈包怎么选
+
+| 包 | 装了什么 | 什么时候用 |
+| --- | --- | --- |
+| `S2自愈最小包-1.0.1.run` | 只写 dtb（`rk3568-witxiaohui-s2.dtb` 与 `rk3568-nanopi-r5s.dtb` 各一份）、锁 `/boot/fnEnv.txt` 的 `fdtfile`、开机立刻扫盘 | 只要新温控、不想在系统里多装守卫 |
+| `S2自愈最小包-1.1.17-合规版-r12.run` | 1.0.1 的全部 + `s2-dtb-guard` 白名单守卫，OTA 覆盖后自动回填 r1 | 已经跑 1.1.17 体系、担心 OTA 把 dtb 冲掉 |
+
+两个包里的 dtb 是同一份（`22c42fe1…`），先装哪个都行；即使都装上也不冲突，守卫比对的正是这份，不会来回刷。
+
+从 Release 下载的包文件名是英文（如 `S2-dtb-selfheal-1.0.1.run`），直接执行即可，自愈包与 fpk 都不校验自身文件名。
 
 ```bash
-# 1. DTB（自愈包，会同时更新 dtb 与白名单）
+# 方案 A：最小自愈包（不含守卫，只落 dtb + 锁 fdtfile + 开机扫盘）
+sudo bash S2自愈最小包-1.0.1.run --check
+sudo bash S2自愈最小包-1.0.1.run
+sudo reboot
+
+# 方案 B：合规版（上面全部 + s2-dtb-guard 白名单）
 sudo bash S2自愈最小包-1.1.17-合规版-r12.run --check
 sudo bash S2自愈最小包-1.1.17-合规版-r12.run --install
 sudo reboot
 
-# 2. 重启后在 fnOS 应用中心装 S2硬件管家-2.0.1.fpk
+# 重启后在 fnOS 应用中心装 S2硬件管家-2.0.1.fpk
 ```
 
 装完可用下面的命令确认落盘的是 r1：
@@ -60,11 +74,12 @@ sha256sum /boot/dtb/rockchip/rk3568-witxiaohui-s2.dtb
 | `dtb/rk3568-witxiaohui-s2-r1.dtb` | — | r1（74747 B） |
 | `dtb/rk3568-witxiaohui-s2-r1.dts` | — | r1 反编译文本，带中文注释 |
 | `dtb/r1.patch.diff` | — | orig → r1 的完整补丁 |
-| `pkg/S2自愈最小包-1.1.17-合规版-r12.run` | `S2-dtb-selfheal-1.1.17-r12.run` | 含 r1 DTB 的自愈包（86383 B） |
+| `pkg/S2自愈最小包-1.0.1.run` | `S2-dtb-selfheal-1.0.1.run` | 真正最小版：只落 dtb + 锁 `fdtfile` + 开机扫盘（23416 B） |
+| `pkg/S2自愈最小包-1.1.17-合规版-r12.run` | `S2-dtb-selfheal-1.1.17-r12.run` | 含 r1 DTB 的自愈包，带 `s2-dtb-guard` 白名单（86383 B） |
 | `pkg/S2硬件管家-2.0.1.fpk` | `S2-HW-Manager-2.0.1.fpk` | 硬件管家 2.0.1（242481 B） |
-| `SHA256SUMS.txt` | — | 上述 6 个文件的校验值 |
+| `SHA256SUMS.txt` | — | 上述 7 个文件的校验值 |
 
-Release 资产名只支持 ASCII，上传到 [Releases](https://github.com/hapsunnie/wocyber-s2-thermal/releases/tag/r1) 时中文被剥掉，所以改用了英文名。**资产文件与仓内 `pkg/` 下同名中文文件字节完全一致**，SHA256 也相同（自愈包 `a80f31d1…66e78e`，管家 `da9529e2…fed629e`）。从 Release 下载后想按中文名安装，改回原名即可，fpk 与 run 都不检查文件名。
+Release 资产名只支持 ASCII，上传到 [Releases](https://github.com/hapsunnie/wocyber-s2-thermal/releases/tag/r1) 时中文被剥掉，所以改用了英文名。**资产文件与仓内 `pkg/` 下同名中文文件字节完全一致**，SHA256 也相同（1.0.1 `3ef9d95f…4f71e2`、1.1.17-r12 `a80f31d1…66e78e`、管家 `da9529e2…fed629e`）。从 Release 下载后想按中文名安装，改回原名即可，fpk 与 run 都不检查文件名。
 
 文件名带中文，`git status` 里显示为转义码的话执行一次：
 
