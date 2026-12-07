@@ -23,12 +23,12 @@ Wocyber 智小惠 S2（`Rockchip RK3568 WITXIAOHUI S2 Board NAS`）的 CPU 温�
 ### 两个自愈包怎么选
 | 包 | 装了什么 | 什么时候用 |
 | --- | --- | --- |
-| `S2-dtb-selfheal-1.0.2.run` | 只写 dtb（`rk3568-witxiaohui-s2.dtb` 与 `rk3568-nanopi-r5s.dtb` 各一份）、锁 `/boot/fnEnv.txt` 的 `fdtfile`、开机立刻扫盘，并补一份 `/var/lib/s2-dtb-guard/dtb.ref` | 只要新温控、不想在系统里多装守卫 |
+| `S2-dtb-selfheal-1.0.2.run` | 落 dtb（`rk3568-witxiaohui-s2.dtb` 与 `rk3568-nanopi-r5s.dtb` 各一份）、锁 `/boot/fnEnv.txt` 的 `fdtfile`、开机立刻扫盘、补一份 `/var/lib/s2-dtb-guard/dtb.ref`；并带 `fix-fnenv` **开机自检修复**——每次开机按 sha256 核对 dtb 与 fdtfile，不符就回填，需要时排期重启 | 只要新温控，不需要运行期实时盯守 |
 | `S2-dtb-selfheal-1.1.17-r13.run` | 1.0.2 的全部 + `s2-dtb-guard` 白名单守卫，OTA 覆盖后自动回填 r1；卸载时保留公共底座（`fix-fnenv` / `drivetemp.conf` 等），不再连根拔 | 已经跑 1.1.17 体系、担心 OTA 把 dtb 冲掉 |
 两个包里的 dtb 是同一份（`22c42fe1…`），先装哪个都行；即使都装上也不冲突，守卫比对的正是这份，不会来回刷。
 从 Release 下载的包文件名是英文（如 `S2-dtb-selfheal-1.0.2.run`），直接执行即可，自愈包与 fpk 都不校验自身文件名。
 ```bash
-# 方案 A：最小自愈包（不含守卫，只落 dtb + 锁 fdtfile + 开机扫盘）
+# 方案 A：最小自愈包（落 dtb + 锁 fdtfile + 开机扫盘 + 开机自检回填，无实时监测）
 sudo bash S2-dtb-selfheal-1.0.2.run --check
 sudo bash S2-dtb-selfheal-1.0.2.run
 sudo reboot
@@ -90,7 +90,9 @@ r1 与其资产保持冻结，不做替换，便于追溯。三个资产的完�
 - root 分区：`fix-fnenv.sh` + `fix-fnenv.service`、`scsi-rescan.service`、`/var/lib/s2-dtb-guard/dtb.ref`
 
 校验：zip `6e550fc7cca23e9f44fef6538c87ba2c8790505398cb5250aba9562574691fce`，解压后 img 的 zip CRC32 为 `cdbdbb18`。
-该镜像**不含** `s2-dtb-guard` 白名单守卫；想要 OTA 实时回填，刷完再装 `S2-dtb-selfheal-1.1.17-r13.run`。
+该镜像**自带 1.0.2 的开机自检修复**，不是「装完就撒手」：每次开机都会用 sha256 判据核对 `rk3568-witxiaohui-s2.dtb` 与 `fnEnv.txt` 里的 `fdtfile`，不符就从 `/var/lib/s2-dtb-guard/dtb.ref` 回填并把 `fdtfile` 对齐，必要时排期一次重启生效（连续 2 次开机都异常则停手改为告警，防重启循环）。
+
+它**不含 `s2-dtb-guard` 的实时监测**：OTA 在运行期间改动引导配置，1.0.2 要等下次重启才纠正；要运行期就盯住的，刷完再覆盖装 `S2-dtb-selfheal-1.1.17-r13.run`（同源同落位，不冲突）。
 ## 文件说明
 | 仓内路径 | Release 资产名 | 说明 |
 | --- | --- | --- |
