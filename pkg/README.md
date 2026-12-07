@@ -1,0 +1,148 @@
+# wocyber-s2-thermal
+
+Wocyber 智小惠 S2（`Rockchip RK3568 WITXIAOHUI S2 Board NAS`）的 CPU 温控 DTB 重做与配套工具。
+
+这块板子不在 fnOS 官方支持清单里，原厂 DTB 直接吃了 SoC 默认温度阈值，没有做板级覆写。本仓库提供一份重做过的 DTB，以及配套的硬件管家应用包，让风扇、降频、关机的节点符合这块被动散热板子的实际。
+
+## 为什么不能直接替换 /boot 里的 dtb
+
+这套系统带自愈脚本（`s2-dtb-guard`）：开机与运行中都会比对 `/boot/dtb/rockchip/*.dtb` 与 `/var/lib/s2-dtb-guard/dtb.ref` 的 SHA256，不一致就从 ref 回填。
+
+所以裸拷 dtb 会被几秒内改回去，而且 `fdtfile` 指向的副本也要一起换。**必须走自愈包自己的通道**，让白名单和 dtb 二进制同时更新——本仓库的 `pkg/S2自愈最小包-1.1.17-合规版-r12.run` 就是做这件事的。
+
+## DTB 改了什么（r1）
+
+| 触发 | 温度 | 动作 |
+|---|---|---|
+| cpu_alert0 | 70 ℃ | 风扇 cooling 0~2 档（0~50%），滞回 3 ℃ |
+| cpu_alert1 | 75 ℃ | 风扇 cooling 3~5 档（70~100%），滞回 3 ℃ |
+| cpu_alert2 | 85 ℃ | 降频（降到最低 OPP 408 MHz），滞回 2 ℃ |
+| cpu_crit | 95 ℃ | 有序关机 |
+| `rockchip,hw-tshut-temp` | 105 ℃ | PMIC 硬断电 |
+
+保持不动的部分：
+
+- `pwm-fan` 的 `cooling-levels = <0 76 128 178 224 255>`（六档：0/30/50/70/88/100%）
+- PWM 周期 40000 ns（25 kHz），与 4-wire PWM 风扇规范推荐值一致
+- GPU 温控区、所有 OPP 电压表
+
+原厂 DTB 的问题：75 ℃ passive 有 cooling-map，85 ℃ passive 是空壳没有 map，115 ℃ critical 高于 105 ℃ 的硬件断电点，等于永远走不到。结果是 75 ℃ 一步到位拉满，中间没有过渡，且软件关机形同虚设。
+
+改动明细见 `dtb/r1.patch.diff`，只有 3 个 hunk、8 处改动；节点数 563 → 565（新增 `cpu_alert2` 与 `map2`），属性 2331 → 2338。
+
+## 安装顺序
+
+先 DTB，再应用。顺序反了，应用卡片上写的新分档和内核实际行为会对不上。
+
+### 两个自愈包怎么选
+
+| 包 | 装了什么 | 什么时候用 |
+| --- | --- | --- |
+| `S2自愈最小包-1.0.1.run` | 只写 dtb（`rk3568-witxiaohui-s2.dtb` 与 `rk3568-nanopi-r5s.dtb` 各一份）、锁 `/boot/fnEnv.txt` 的 `fdtfile`、开机立刻扫盘 | 只要新温控、不想在系统里多装守卫 |
+| `S2自愈最小包-1.1.17-合规版-r12.run` | 1.0.1 的全部 + `s2-dtb-guard` 白名单守卫，OTA 覆盖后自动回填 r1 | 已经跑 1.1.17 体系、担心 OTA 把 dtb 冲掉 |
+
+两个包里的 dtb 是同一份（`22c42fe1…`），先装哪个都行；即使都装上也不冲突，守卫比对的正是这份，不会来回刷。
+
+从 Release 下载的包文件名是英文（如 `S2-dtb-selfheal-1.0.1.run`），直接执行即可，自愈包与 fpk 都不校验自身文件名。
+
+```bash
+# 方案 A：最小自愈包（不含守卫，只落 dtb + 锁 fdtfile + 开机扫盘）
+sudo bash S2自愈最小包-1.0.1.run --check
+sudo bash S2自愈最小包-1.0.1.run
+sudo reboot
+
+# 方案 B：合规版（上面全部 + s2-dtb-guard 白名单）
+sudo bash S2自愈最小包-1.1.17-合规版-r12.run --check
+sudo bash S2自愈最小包-1.1.17-合规版-r12.run --install
+sudo reboot
+
+# 重启后在 fnOS 应用中心装 S2硬件管家-2.0.1.fpk
+```
+
+装完可用下面的命令确认落盘的是 r1：
+
+```bash
+sha256sum /boot/dtb/rockchip/rk3568-witxiaohui-s2.dtb
+# 应为 22c42fe1fef16c6d451d967bdec073de0dc0308b5b03db3672c134f39c667475
+```
+
+## NPU 修复（可选，只针对应用层）
+
+r1 的 DTB 里 NPU 链路已经是通的，不需要再改 dtb：`npu@fde40000` status `okay`、`reg = 0xa000`（已收窄，避开与 iommu 的 `-EBUSY`）、`iommu@fde4b000` status `okay`、`bus-npu` status `okay`、`vdd_npu`（DCDC_REG4）`always-on` + `boot-on`。开机后 `/dev/dri/renderD128` 就绪，`dmesg` 里能看到 `rknpu iommu is enabled`。
+
+剩下两个是软件层问题，DTB 修不到：
+
+1. fnOS 监控面板有 NPU 栏，但一直显示 0%
+2. 相册点「使用人脸识别」时回退到 CPU/ONNX，根本没调用 NPU
+
+原因是 RK3568 是 **RKNPU lite**，不支持 `--rknn_core_mask`；而 `ai_manager` 把首次启动失败写进了 `failedBootCmdCache`，之后即使 `core_mask` 问题消失也会永久走 ONNX，重启服务都清不掉。
+
+`pkg/fnos_s2_npu_fix.sh` 就是修这两点，全部幂等、可回退：
+
+- `txt2vec` / `img2vec` 换成剥掉 `--rknn_core_mask` 的包装器，原程序备份为 `*.real`
+- `face_det` 换成把 `ai_manager` 下发的 ONNX 启动命令改写为 RKNN 的包装器，绕过失败记忆
+- 重启 `ai_manager`、`sysinfo_service`、`resmon_service`
+
+```bash
+# 安装 / 重装
+sudo bash fnos_s2_npu_fix.sh
+
+# 回退到修复前（还原 *.real、libhwinfo.so.0 指回 0.8）
+sudo bash fnos_s2_npu_fix.sh rollback
+```
+
+装完去相册重新点一次「使用人脸识别」，再确认真的走了 NPU：
+
+```bash
+# 有输出即说明 NPU 在工作（空闲时为 0）
+cat /proc/rknpu/load
+
+# 看到 model_format:RKNN 和 RKNN pools loaded 即为成功
+grep -aE 'model_format:|RKNN pools' /usr/trim/logs/ai_manager/com.trim.face_det/stdout.log | tail -5
+```
+
+两点说明：脚本只碰 `/usr/trim/lib/ai_manager` 下的三个可执行文件和 `libhwinfo.so.0` 的软链，不写 dtb、不改内核参数；`ai_manager` 若随 OTA 升级被整体替换，包装器会被覆盖，重跑一次脚本即可。
+
+## 文件说明
+
+| 仓内路径 | Release 资产名 | 说明 |
+| --- | --- | --- |
+| `dtb/rk3568-witxiaohui-s2.dtb.orig` | — | 原厂 DTB（74587 B） |
+| `dtb/rk3568-witxiaohui-s2-r1.dtb` | — | r1（74747 B） |
+| `dtb/rk3568-witxiaohui-s2-r1.dts` | — | r1 反编译文本，带中文注释 |
+| `dtb/r1.patch.diff` | — | orig → r1 的完整补丁 |
+| `pkg/S2自愈最小包-1.1.17-合规版-r12.run` | `S2-dtb-selfheal-1.1.17-r12.run` | 含 r1 DTB 的自愈包，带 `s2-dtb-guard` 白名单（86383 B） |
+| `pkg/S2自愈最小包-1.0.1.run` | `S2-dtb-selfheal-1.0.1.run` | 真正最小版：只落 dtb + 锁 `fdtfile` + 开机扫盘（23416 B） |
+| `pkg/S2硬件管家-2.0.1.fpk` | `S2-HW-Manager-2.0.1.fpk` | 硬件管家 2.0.1（242883 B） |
+| `pkg/fnos_s2_npu_fix.sh` | `fnos_s2_npu_fix.sh` | NPU 应用层修复脚本，安装 / rollback（8494 B） |
+| `SHA256SUMS.txt` | — | 上述 8 个文件的校验值 |
+
+Release 资产名只支持 ASCII，上传到 [Releases](https://github.com/hapsunnie/wocyber-s2-thermal/releases/tag/r1) 时中文被剥掉，所以改用了英文名。**资产文件与仓内 `pkg/` 下同名中文文件字节完全一致**，SHA256 也相同（1.0.1 `3ef9d95f…4f71e2`、1.1.17-r12 `a80f31d1…66e78e`、管家 `ebee106d…8ce4a03d`、NPU 脚本 `2cf6f777…a683c2`）。从 Release 下载后想按中文名安装，改回原名即可，fpk 与 run 都不检查文件名。
+
+> 2.0.1 有一次同版本重打包：安装说明页加了本仓库与 Release 链接，`manifest` 补上 `maintainer_url` / `distributor_url`。功能代码与页脚指纹未变，只有这两个说明性改动，SHA256 因此从 `da9529e2…` 变为 `ebee106d…`。
+
+文件名带中文，`git status` 里显示为转义码的话执行一次：
+
+```bash
+git config --global core.quotepath false
+```
+
+## 关于应用包
+
+`S2硬件管家` 是 `wocyber_S2` 控制台的衍生版，`appname` 改成 `s2hwctl`、版本 2.0.0 起独立，避免和原作者仍在更新的同名应用互相覆盖。
+
+- 不刷 DTB、不装私有驱动、不做自愈，只走 `/sys/class/leds`、`hwmon`、`thermal`、`RTC` 这些标准接口
+- 与内核 thermal 的互斥：接管前把 `thermal_zone/mode` 写成 `disabled` 并每拍回读，关不掉就完全不写 `cur_state`
+- 停用或卸载时把 governor 恢复 `enabled`；交不回去就把 `cur_state` 抬到满档保底
+
+原版 `wocyber_S2` 由 Ben 维护（<https://github.com/zm51432/wocyber.fpk>），本仓库只做温控相关的改动，不包含原版的完整功能说明。
+
+## 免责
+
+改 DTB 有变砖风险。`hw-tshut` 的 105 ℃ 是 PMIC 直接断电，一旦触发，文件系统没有卸载机会。确认你的硬件与 `board.json` 里 `model.id` 一致再刷。
+
+动手前先备份 `/boot`：
+
+```bash
+sudo tar -czPf /root/boot-backup-$(date +%Y%m%d).tar.gz /boot
+```
