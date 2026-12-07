@@ -78,6 +78,19 @@ grep -aE 'model_format:|RKNN pools' /usr/trim/logs/ai_manager/com.trim.face_det/
 
 r1 与其资产保持冻结，不做替换，便于追溯。三个资产的完整 SHA256 见 `SHA256SUMS.txt`。
 升级方式：应用中心覆盖装 2.0.3 即可；如果之前装过美化包 1.1.3，先 `sudo bash S2电源灯美化包-1.1.3.run --revert`，再到脚本区执行一次 `20-开关机声光特效.sh`。
+## 刷机镜像（img-1011）
+[img-1011](https://github.com/hapsunnie/wocyber-s2-thermal/releases/tag/img-1011) 是基于 fnOS `1.2.1011`（wocyber-s2 / 3132）底图、离线嵌入 1.0.2 后的整机镜像，刷完即带 r1 DTB 与自愈底座，不需要再敲命令。
+| Release 资产 | 大小 | 内容 |
+| --- | --- | --- |
+| `fnos_1.2.1011_wocyber-s2_3132.zip` | 1.82 GB | 内含 `fnos_1.2.1011_wocyber-s2_3132.img`（3 879 731 200 B） |
+
+镜像内已落位：
+
+- boot 分区：`dtb/rockchip/rk3568-witxiaohui-s2.dtb`（74747 B，`22c42fe1…`）、`rk3568-nanopi-r5s.dtb`（同内容兼容名）、`fnEnv.txt` 里 `fdtfile=rockchip/rk3568-witxiaohui-s2.dtb`
+- root 分区：`fix-fnenv.sh` + `fix-fnenv.service`、`scsi-rescan.service`、`/var/lib/s2-dtb-guard/dtb.ref`
+
+校验：zip `6e550fc7cca23e9f44fef6538c87ba2c8790505398cb5250aba9562574691fce`，解压后 img 的 zip CRC32 为 `cdbdbb18`。
+该镜像**不含** `s2-dtb-guard` 白名单守卫；想要 OTA 实时回填，刷完再装 `S2-dtb-selfheal-1.1.17-r13.run`。
 ## 文件说明
 | 仓内路径 | Release 资产名 | 说明 |
 | --- | --- | --- |
