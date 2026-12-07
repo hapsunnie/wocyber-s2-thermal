@@ -20,10 +20,11 @@ Wocyber 智小惠 S2（`Rockchip RK3568 WITXIAOHUI S2 Board NAS`）的 CPU 温�
 改动明细见 `dtb/r1.patch.diff`，只有 3 个 hunk、8 处改动；节点数 563 → 565（新增 `cpu_alert2` 与 `map2`），属性 2331 → 2338。
 ## 安装顺序
 先 DTB，再应用。顺序反了，应用卡片上写的新分档和内核实际行为会对不上。
-### 两个自愈包怎么选
+### 三个自愈包怎么选
 | 包 | 装了什么 | 什么时候用 |
 | --- | --- | --- |
 | `S2-dtb-selfheal-1.0.2.run` | 落 dtb（`rk3568-witxiaohui-s2.dtb` 与 `rk3568-nanopi-r5s.dtb` 各一份）、锁 `/boot/fnEnv.txt` 的 `fdtfile`、开机立刻扫盘、补一份 `/var/lib/s2-dtb-guard/dtb.ref`；并带 `fix-fnenv` **开机自检修复**——每次开机按 sha256 核对 dtb 与 fdtfile，不符就回填，需要时排期重启 | 只要新温控，不需要运行期实时盯守 |
+| `S2-dtb-selfheal-1.0.4.run` | 1.0.2 的全部 + 运行期实时监测（只盯 `/boot/fnEnv.txt` 与 `/boot/dtb/rockchip`，不做对手压制），且**装完立刻 start `.path`**，不用重启、不用手敲命令 | 想要 OTA 覆盖后几秒内就被纠正，又不想引入 r13 的白名单体系 |
 | `S2-dtb-selfheal-1.1.17-r13.run` | 1.0.2 的全部 + `s2-dtb-guard` 白名单守卫，OTA 覆盖后自动回填 r1；卸载时保留公共底座（`fix-fnenv` / `drivetemp.conf` 等），不再连根拔 | 已经跑 1.1.17 体系、担心 OTA 把 dtb 冲掉 |
 两个包里的 dtb 是同一份（`22c42fe1…`），先装哪个都行；即使都装上也不冲突，守卫比对的正是这份，不会来回刷。
 从 Release 下载的包文件名是英文（如 `S2-dtb-selfheal-1.0.2.run`），直接执行即可，自愈包与 fpk 都不校验自身文件名。
@@ -78,6 +79,22 @@ grep -aE 'model_format:|RKNN pools' /usr/trim/logs/ai_manager/com.trim.face_det/
 
 r1 与其资产保持冻结，不做替换，便于追溯。三个资产的完整 SHA256 见 `SHA256SUMS.txt`。
 升级方式：应用中心覆盖装 2.0.3 即可；如果之前装过美化包 1.1.3，先 `sudo bash S2电源灯美化包-1.1.3.run --revert`，再到脚本区执行一次 `20-开关机声光特效.sh`。
+## 1.0.4 发布（heal-104）
+[heal-104](https://github.com/hapsunnie/wocyber-s2-thermal/releases/tag/heal-104) 是 1.0.3 的补丁版，只修一处：**装完立刻启动实时监测**。
+
+| Release 资产 | 版本 | SHA256（前 8 位） | 说明 |
+| --- | --- | --- | --- |
+| `S2-dtb-selfheal-1.0.4.run` | 1.0.4 | `866675e1` | 1.0.3 + 装机当场 `systemctl start s2-boot-watch.path`（已在跑则 `restart`） |
+
+1.0.3 只建了 `multi-user.target.wants` 链接并 `daemon-reload`，`.path` 要等下次开机才进 waiting。不重启的机器上「装完就有实时监测」并不成立：`systemctl is-active s2-boot-watch.path` 显示 inactive，体检脚本会报「未在监视 —— 尝试：systemctl start s2-boot-watch.path」，只能手动补一脚。1.0.4 把这一脚写进安装流程，`--status` 增加【立即生效的单元】，安装自检增加「运行中」一项，`--revert` 则先 `stop` 再拆。
+
+dtb（`22c42fe1…`）、`fix-fnenv.sh`（`3c639d89…`）、watcher 三件套、`scsi-rescan.service` 与 1.0.3 **逐字节相同**；`fix-fnenv.service` 是 oneshot，未加 start。1.0.3 未单独发布，能力已被 1.0.4 覆盖。
+
+```bash
+sudo bash S2-dtb-selfheal-1.0.4.run              # 安装，或直接覆盖 1.0.3
+sudo bash S2-dtb-selfheal-1.0.4.run --status    # 只看现状
+sudo bash S2-dtb-selfheal-1.0.4.run --revert    # 还原（先 stop 再拆）
+```
 ## 刷机镜像（img-1011）
 [img-1011](https://github.com/hapsunnie/wocyber-s2-thermal/releases/tag/img-1011) 是基于 fnOS `1.2.1011`（wocyber-s2 / 3132）底图、离线嵌入 1.0.2 后的整机镜像，刷完即带 r1 DTB 与自愈底座，不需要再敲命令。
 | Release 资产 | 大小 | 内容 |

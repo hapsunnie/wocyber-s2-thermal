@@ -14,3 +14,7 @@ a80f31d1d3495de2119357ac2c9c07198913c7b448ed42c3e15dc748b066e78e  pkg/S2自愈�
 
 # img-1011 Release 资产（2026-12-08 发布，刷机镜像 zip；解压后 img 3879731200 B，zip 内 CRC32 cdbdbb18）
 6e550fc7cca23e9f44fef6538c87ba2c8790505398cb5250aba9562574691fce  fnos_1.2.1011_wocyber-s2_3132.zip  (1950752034 B)
+
+# heal-104 Release 资产（2026-12-08 发布；1.0.4 = 1.0.3 + 装机当场启动 s2-boot-watch.path）
+866675e1208d50a631e18c12e4ac18ca14752e6d42f62075cc91ec949e0ce370  S2-dtb-selfheal-1.0.4.run  (32110 B)
+
