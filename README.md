@@ -34,6 +34,8 @@ Wocyber 智小惠 S2（`Rockchip RK3568 WITXIAOHUI S2 Board NAS`）的 CPU 温�
 
 先 DTB，再应用。顺序反了，应用卡片上写的新分档和内核实际行为会对不上。
 
+从 Release 下载的包文件名是英文（如 `S2-dtb-selfheal-1.1.17-r12.run`），直接执行即可，自愈包与 fpk 都不校验自身文件名。
+
 ```bash
 # 1. DTB（自愈包，会同时更新 dtb 与白名单）
 sudo bash S2自愈最小包-1.1.17-合规版-r12.run --check
@@ -52,17 +54,17 @@ sha256sum /boot/dtb/rockchip/rk3568-witxiaohui-s2.dtb
 
 ## 文件说明
 
-```
-dtb/
-  rk3568-witxiaohui-s2.dtb.orig   原厂 DTB（74587 B）
-  rk3568-witxiaohui-s2-r1.dtb     r1（74747 B）
-  rk3568-witxiaohui-s2-r1.dts     r1 反编译文本，带中文注释
-  r1.patch.diff                    orig → r1 的完整补丁
-pkg/
-  S2自愈最小包-1.1.17-合规版-r12.run   含 r1 DTB 的自愈包
-  S2硬件管家-2.0.1.fpk                  温控卡片说明与新 DTB 对齐的硬件管家
-SHA256SUMS.txt
-```
+| 仓内路径 | Release 资产名 | 说明 |
+| --- | --- | --- |
+| `dtb/rk3568-witxiaohui-s2.dtb.orig` | — | 原厂 DTB（74587 B） |
+| `dtb/rk3568-witxiaohui-s2-r1.dtb` | — | r1（74747 B） |
+| `dtb/rk3568-witxiaohui-s2-r1.dts` | — | r1 反编译文本，带中文注释 |
+| `dtb/r1.patch.diff` | — | orig → r1 的完整补丁 |
+| `pkg/S2自愈最小包-1.1.17-合规版-r12.run` | `S2-dtb-selfheal-1.1.17-r12.run` | 含 r1 DTB 的自愈包（86383 B） |
+| `pkg/S2硬件管家-2.0.1.fpk` | `S2-HW-Manager-2.0.1.fpk` | 硬件管家 2.0.1（242481 B） |
+| `SHA256SUMS.txt` | — | 上述 6 个文件的校验值 |
+
+Release 资产名只支持 ASCII，上传到 [Releases](https://github.com/hapsunnie/wocyber-s2-thermal/releases/tag/r1) 时中文被剥掉，所以改用了英文名。**资产文件与仓内 `pkg/` 下同名中文文件字节完全一致**，SHA256 也相同（自愈包 `a80f31d1…66e78e`，管家 `da9529e2…fed629e`）。从 Release 下载后想按中文名安装，改回原名即可，fpk 与 run 都不检查文件名。
 
 文件名带中文，`git status` 里显示为转义码的话执行一次：
 
