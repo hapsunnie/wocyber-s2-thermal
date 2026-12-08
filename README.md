@@ -66,6 +66,33 @@ sha256sum /boot/dtb/rockchip/rk3568-witxiaohui-s2.dtb
 # 应为 22c42fe1fef16c6d451d967bdec073de0dc0308b5b03db3672c134f39c667475
 ```
 
+## 自愈版本检测脚本
+
+`tool/S2自愈版本检测.sh` 是一个只读体检脚本：不写任何文件、不动任何服务、不向盘发命令。
+
+```bash
+sudo bash S2-Heal-Check.sh                 # 常规检测
+sudo bash S2-Heal-Check.sh --detail        # sha256 打全 64 位
+sudo bash S2-Heal-Check.sh --pack <包>     # 与某个 .run / .fpk 比对版本
+```
+
+输出 6 段，最后一段一定给结论：
+
+| 段 | 内容 |
+| --- | --- |
+| [1] | 版本：线号（1.1.17-r14）、内嵌标记（组件自带的 1.0.3 不计入冲突）、痕迹（`.prev-pkg`）、档位 |
+| [2] | 文件完整度：动态推导应有清单 + 包体 MANIFEST 核心清单，每行标 `[类N]` |
+| [3] | 服务态：`is-active` / `is-enabled` |
+| [4] | 运行中的 DTB：从 `/boot/fnEnv.txt` 取 `fdtfile` 定位文件，再看指纹判 base / r1 |
+| [5] | 三类分层与运行形态：① 开机自愈 ② 实时自愈 ③ 查杀守护，逐级连通取最高级 |
+| [6] | 结论：档位、运行形态、DTB、多版本、齐全判定 + 退出码 |
+
+除 dtb 本体外，文件归三类：① 开机自愈（`fix-fnenv.sh` / `fix-fnenv.service` / `scsi-rescan.service` / `dtb.ref`）、② 实时自愈（`s2-boot-watch.sh` / `.service` / `.path`）、③ 查杀守护（`s2-dtb-guard.sh` / `.service` / `.path` / `-realize.service`）。判定结果只会是 `开机自愈`、`实时自愈`、`查杀一体全能` 三者之一（或 `地基不全`）。
+
+退出码：`0` 齐全 / `1` 未检出可识别版本 / `2` 多版本共存 / `3` 文件不齐。
+
+`patches.d`、`install-1014` 这些旧落点属于历史痕迹，脚本只报告不删；rN 版本的 `.run` 里本来就没有 `patches.d`，缺它不算不齐。
+
 ## NPU 修复（可选，只针对应用层）
 
 r1 的 DTB 里 NPU 链路已经是通的，不需要再改 dtb：`npu@fde40000` status `okay`、`reg = 0xa000`（已收窄，避开与 iommu 的 `-EBUSY`）、`iommu@fde4b000` status `okay`、`bus-npu` status `okay`、`vdd_npu`（DCDC_REG4）`always-on` + `boot-on`。开机后 `/dev/dri/renderD128` 就绪，`dmesg` 里能看到 `rknpu iommu is enabled`。
@@ -116,7 +143,8 @@ grep -aE 'model_format:|RKNN pools' /usr/trim/logs/ai_manager/com.trim.face_det/
 | `pkg/S2硬件管家-2.0.1.fpk` | `S2-HW-Manager-2.0.1.fpk` | 硬件管家 2.0.1（242883 B） |
 | `pkg/S2硬件管家-2.0.4.fpk` | `S2-HW-Manager-2.0.4.fpk` | 硬件管家 2.0.4：休眠盘不读温 + 风扇快照优先（249209 B） |
 | `pkg/fnos_s2_npu_fix.sh` | `fnos_s2_npu_fix.sh` | NPU 应用层修复脚本，安装 / rollback（8494 B） |
-| `SHA256SUMS.txt` | — | 上述 9 个文件的校验值 |
+| `tool/S2自愈版本检测.sh` | `S2-Heal-Check.sh` | 只读体检：版本 / 文件完整度 / 服务 / 运行中 DTB / 三类分层运行形态（20928 B） |
+| `SHA256SUMS.txt` | — | 上述 10 个文件的校验值 |
 
 Release 资产名只支持 ASCII，上传到 [Releases](https://github.com/hapsunnie/wocyber-s2-thermal/releases/tag/r1) 时中文被剥掉，所以改用了英文名。**资产文件与仓内 `pkg/` 下同名中文文件字节完全一致**，SHA256 也相同（1.0.1 `3ef9d95f…4f71e2`、1.1.17-r12 `a80f31d1…66e78e`、管家 `ebee106d…8ce4a03d`、NPU 脚本 `2cf6f777…a683c2`）。从 Release 下载后想按中文名安装，改回原名即可，fpk 与 run 都不检查文件名。
 
@@ -129,6 +157,11 @@ git config --global core.quotepath false
 ```
 
 ## 更新记录
+
+### S2-Heal-Check 1.0（同步发布）
+
+- 新增只读体检脚本 `tool/S2自愈版本检测.sh`：6 段输出，末段必给"该版本文件是否齐全"的结论，并按三层模型判定运行形态是`开机自愈` / `实时自愈` / `查杀一体全能`。
+- 修掉两处早期误判：组件自带的 `1.0.3` 内嵌标记不再被当成第二套包；`patches.d` 不再被当作 rN 包体的必要项（实测 r10~r14 与 1.0.1 的 `.run` 命中均为 0）。
 
 ### 2.0.4（当前）
 
