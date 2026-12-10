@@ -30,6 +30,18 @@ Wocyber 智小惠 S2（`Rockchip RK3568 WITXIAOHUI S2 Board NAS`）的 CPU 温�
 
 改动明细见 `dtb/r1.patch.diff`，只有 3 个 hunk、8 处改动；节点数 563 → 565（新增 `cpu_alert2` 与 `map2`），属性 2331 → 2338。
 
+### r2 做了什么
+
+r2 相对 r1 只多一行：在 `aliases` 里补 `rtc0 = "/i2c@fdd40000/rtc@51";`。
+
+原因是原厂 DTB 与 r1 都没有 `rtc0` 别名。没有别名时，内核按「先注册成功者」定 `rtc0`，实际拿到的是 SoC 内部那个不挂电池、掉电即停的 RTC，带电池的 HYM8563（`rtc@51`）反而排在后面。表现就是：关机一段时间再开机，系统时间明显偏慢（实测约 6.6%），因为 `rtc0` 在关机期间根本没走。
+
+定时开关机之所以一直「能用」，是因为它是按名字点名找 `*hym8563*` 直接操作的，绕过了 `rtc0`；但内核取时、`hwclock`、授时同步认的都是 `rtc0`，时间基准因此是错的。
+
+r2 把 `rtc0` 明确指向 i2c0 上的 `rtc@51`（HYM8563）后，`/sys/class/rtc/rtc0` 即落在带电池的芯片上，关机期间继续计时，开机后 UTC 授时校准正确。
+
+改动见 `dtb/r2.patch.diff`（r1 → r2，仅 1 行），二进制 `dtb/rk3568-wocyber-s2-r2.dtb`（74788 B，比 r1 多 41 B）。
+
 ## 安装顺序
 
 先 DTB，再应用。顺序反了，应用卡片上写的新分档和内核实际行为会对不上。
@@ -56,15 +68,44 @@ sudo bash S2自愈最小包-1.1.17-合规版-r12.run --check
 sudo bash S2自愈最小包-1.1.17-合规版-r12.run --install
 sudo reboot
 
-# 重启后在 fnOS 应用中心装 S2硬件管家-2.0.1.fpk
+# 重启后在 fnOS 应用中心装 S2硬件管家-2.0.4.fpk
 ```
 
 装完可用下面的命令确认落盘的是 r1：
 
 ```bash
 sha256sum /boot/dtb/rockchip/rk3568-witxiaohui-s2.dtb
-# 应为 22c42fe1fef16c6d451d967bdec073de0dc0308b5b03db3672c134f39c667475
+# r1 应为 22c42fe1fef16c6d451d967bdec073de0dc0308b5b03db3672c134f39c667475
+sha256sum /boot/dtb/rockchip/rk3568-wocyber-s2-r2.dtb
+# r2 应为 db5c54bdd74c5ab02ff39d886b537846a91f3fe2241d4e7302e678f83e40a785
 ```
+
+## 自愈版本检测脚本
+
+`tool/S2自愈版本检测.sh` 是一个只读体检脚本：不写任何文件、不动任何服务、不向盘发命令。
+
+```bash
+sudo bash S2-Heal-Check.sh                 # 常规检测
+sudo bash S2-Heal-Check.sh --detail        # sha256 打全 64 位
+sudo bash S2-Heal-Check.sh --pack <包>     # 与某个 .run / .fpk 比对版本
+```
+
+输出 6 段，最后一段一定给结论：
+
+| 段 | 内容 |
+| --- | --- |
+| [1] | 版本：线号（1.1.17-r14）、内嵌标记（组件自带的 1.0.3 不计入冲突）、痕迹（`.prev-pkg`）、档位 |
+| [2] | 文件完整度：动态推导应有清单 + 包体 MANIFEST 核心清单，每行标 `[类N]` |
+| [3] | 服务态：`is-active` / `is-enabled` |
+| [4] | 运行中的 DTB：从 `/boot/fnEnv.txt` 取 `fdtfile` 定位文件，再看指纹判 base / r1 |
+| [5] | 三类分层与运行形态：① 开机自愈 ② 实时自愈 ③ 查杀守护，逐级连通取最高级 |
+| [6] | 结论：档位、运行形态、DTB、多版本、齐全判定 + 退出码 |
+
+除 dtb 本体外，文件归三类：① 开机自愈（`fix-fnenv.sh` / `fix-fnenv.service` / `scsi-rescan.service` / `dtb.ref`）、② 实时自愈（`s2-boot-watch.sh` / `.service` / `.path`）、③ 查杀守护（`s2-dtb-guard.sh` / `.service` / `.path` / `-realize.service`）。判定结果只会是 `开机自愈`、`实时自愈`、`查杀一体全能` 三者之一（或 `地基不全`）。
+
+退出码：`0` 齐全 / `1` 未检出可识别版本 / `2` 多版本共存 / `3` 文件不齐。
+
+`patches.d`、`install-1014` 这些旧落点属于历史痕迹，脚本只报告不删；rN 版本的 `.run` 里本来就没有 `patches.d`，缺它不算不齐。
 
 ## NPU 修复（可选，只针对应用层）
 
@@ -111,11 +152,18 @@ grep -aE 'model_format:|RKNN pools' /usr/trim/logs/ai_manager/com.trim.face_det/
 | `dtb/rk3568-witxiaohui-s2-r1.dtb` | — | r1（74747 B） |
 | `dtb/rk3568-witxiaohui-s2-r1.dts` | — | r1 反编译文本，带中文注释 |
 | `dtb/r1.patch.diff` | — | orig → r1 的完整补丁 |
+| `dtb/rk3568-wocyber-s2-r2.dtb` | — | r2（74788 B）：r1 + `rtc0` 别名指向 HYM8563 |
+| `dtb/rk3568-wocyber-s2-r2.dts` | — | r2 反编译文本 |
+| `dtb/r2.patch.diff` | — | r1 → r2 的补丁（单行） |
 | `pkg/S2自愈最小包-1.1.17-合规版-r12.run` | `S2-dtb-selfheal-1.1.17-r12.run` | 含 r1 DTB 的自愈包，带 `s2-dtb-guard` 白名单（86383 B） |
 | `pkg/S2自愈最小包-1.0.1.run` | `S2-dtb-selfheal-1.0.1.run` | 真正最小版：只落 dtb + 锁 `fdtfile` + 开机扫盘（23416 B） |
 | `pkg/S2硬件管家-2.0.1.fpk` | `S2-HW-Manager-2.0.1.fpk` | 硬件管家 2.0.1（242883 B） |
+| `pkg/S2硬件管家-2.0.4.fpk` | `S2-HW-Manager-2.0.4.fpk` | 硬件管家 2.0.4：休眠盘不读温 + 风扇快照优先（249209 B） |
+| `pkg/S2硬件管家修复包-2.0.4-窗口版.sh` | — | 2.0.4 前端补丁：逐帧比对重绘 + 单调时钟推秒（117752 B，终端可跑，带回滚） |
 | `pkg/fnos_s2_npu_fix.sh` | `fnos_s2_npu_fix.sh` | NPU 应用层修复脚本，安装 / rollback（8494 B） |
-| `SHA256SUMS.txt` | — | 上述 8 个文件的校验值 |
+| `tool/S2自愈版本检测.sh` | `S2-Heal-Check.sh` | 只读体检：版本 / 文件完整度 / 服务 / 运行中 DTB / 三类分层运行形态（20928 B） |
+| `tool/S2自愈自检-窗口版.sh` | — | 只读自检：19 项硬件清单核对 + 当前 DTB 与 fnEnv 指向比对（14444 B） |
+| `SHA256SUMS.txt` | — | 上述 15 个文件的校验值 |
 
 Release 资产名只支持 ASCII，上传到 [Releases](https://github.com/hapsunnie/wocyber-s2-thermal/releases/tag/r1) 时中文被剥掉，所以改用了英文名。**资产文件与仓内 `pkg/` 下同名中文文件字节完全一致**，SHA256 也相同（1.0.1 `3ef9d95f…4f71e2`、1.1.17-r12 `a80f31d1…66e78e`、管家 `ebee106d…8ce4a03d`、NPU 脚本 `2cf6f777…a683c2`）。从 Release 下载后想按中文名安装，改回原名即可，fpk 与 run 都不检查文件名。
 
@@ -126,6 +174,28 @@ Release 资产名只支持 ASCII，上传到 [Releases](https://github.com/hapsu
 ```bash
 git config --global core.quotepath false
 ```
+
+## 更新记录
+
+### r2 DTB + 2.0.4 窗口版补丁 + 自愈自检（2026-12-10）
+
+- **DTB r2**：补 `rtc0` 别名指向 i2c0 的 `rtc@51`（HYM8563）。此前 `rtc0` 落到不带电池的内部 RTC，关机后再开机系统时间掉约 6.6%；r2 之后关机期间照常计时。`dtb/rk3568-wocyber-s2-r2.dtb` 74788 B，sha `db5c54bd…40a785`。
+- **2.0.4 窗口版补丁**（`pkg/S2硬件管家修复包-2.0.4-窗口版.sh`）：以 2.0.4 的 `app.js` 为基线，把逐帧比对重绘 + `performance.now` 单调时钟推秒移植进来，`fmtUptime` 任意量级都保留到秒；安装前备份、校验失败自动回滚，`index.html` 推到 `v=141`。载荷 82255 B，sha `a61b8e96…b3a7fa`。
+- **自愈自检**（`tool/S2自愈自检-窗口版.sh`）：只读脚本，核对 19 项硬件节点（RTC、风扇、温控区、NPU、HDMI、网口、SATA 等）在 DTB 里是存在还是多余，并直接指出当前运行的 DTB 与 `fnEnv` 指向的 DTB 是否一致。
+
+### S2-Heal-Check 1.0（同步发布）
+
+- 新增只读体检脚本 `tool/S2自愈版本检测.sh`：6 段输出，末段必给"该版本文件是否齐全"的结论，并按三层模型判定运行形态是`开机自愈` / `实时自愈` / `查杀一体全能`。
+- 修掉两处早期误判：组件自带的 `1.0.3` 内嵌标记不再被当成第二套包；`patches.d` 不再被当作 rN 包体的必要项（实测 r10~r14 与 1.0.1 的 `.run` 命中均为 0）。
+
+### 2.0.4（当前）
+
+- **休眠盘不再被“测温”叫醒**：`hdd_temps()` 先判电源状态（`hdparm -C`），`standby` / `sleeping` 直接跳过，不读 `temp1_input`、不发 SMART READ；`server/hwctl.py` 同步补了 `disk_power`（此前守护有、控制台没有）。
+- **面板刷新不再补读一轮**：`hwctl.read_fan_status()` 改为快照优先，守护快照新鲜时不再每次刷新都把所有盘读一遍。
+- 守护快照的 `hdd_pwr` 由 `active / unknown` 改为三态，全盘休眠时如实报 `standby`，不再假装 `active`。
+- 背景：2.0.0 的 noWake 分支之后，2.0.1 / 2.0.2 / 2.0.3 主线都没有这条守卫（逐包 `grep no-wake` 命中为 0），2.0.4 把它并回主线。
+
+SHA256 `23423b6d47e325df6566215295af34d8162f81c3ab9b21321540f50527fa3788`（249209 B）。与 2.0.3 的 29 个文件逐字节比对，只有 `app/agent/s2hw-daemon.py` 与 `app/server/hwctl.py` 两个文件不同；`app.tgz` 的 md5 与 `manifest` 里 `checksum` 一致。
 
 ## 关于应用包
 
