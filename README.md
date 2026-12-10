@@ -30,6 +30,35 @@ Wocyber 智小惠 S2（`Rockchip RK3568 WITXIAOHUI S2 Board NAS`）的 CPU 温�
 
 改动明细见 `dtb/r1.patch.diff`，只有 3 个 hunk、8 处改动；节点数 563 → 565（新增 `cpu_alert2` 与 `map2`），属性 2331 → 2338。
 
+### r2 做了什么
+
+r2 相对 r1 只多一行：在 `aliases` 里补 `rtc0 = "/i2c@fdd40000/rtc@51";`。`rtc@51` 节点（`haoyu,hym8563`，i2c0 地址 0x51，`wakeup-source`）在 r1 里本来就在，r2 没动它。
+
+这行别名的实际作用有限：**它不决定 `rtc0` 归属。** 两颗 RTC 的驱动（`rtc_hym8563` 与 `rk808-rtc`）都是 `=m` 模块，由 udev 并行探测加载，谁先注册成功谁拿 `rtc0`。同一台机器两种结果都出现过：8563 早 40 ms 时拿到 `rtc0`，晚 39 ms 时就收到 `/aliases ID 0 not available` 退到 `rtc1`；历史日志里 PMIC 拿到 `rtc0` 44 次、8563 只有 7 次，纯看运气。拿不到 `rtc0` 时，内核从 rk808 PMIC RTC 取时——RS 振荡、不挂电池、掉电停走、实测偏慢约 6.6%，于是每次断电再开机系统时间都错。
+
+真正的修复在用户态：`/etc/modules-load.d/s2-rtc-first.conf` 里一行 `rtc_hym8563`，把带电池的那颗提前到 modules-load 阶段加载，彻底退出 udev 竞态。装好后 `rtc0` 稳定落在 HYM8563，两颗芯片的注册间隔从"毫秒级随机"变成"秒级固定量"（三次实测 3.49 / 3.49 / 3.54 s）。冷启动（断电 10 min+）复验：`rtc0 = rtc-hym8563 0-0051`，8563 首读即准；809 读回 `2017-08-05`，从零计时，证明它确实无电池。
+
+`aliases rtc0` 那行的价值是诊断信号：抢号失败时内核会打 `/aliases ID 0 not available`，比闷着用错时钟好查。
+
+改动见 `dtb/r2.patch.diff`（r1 → r2，仅 1 行），二进制 `dtb/rk3568-wocyber-s2-r2.dtb`（74788 B，比 r1 多 41 B）。
+
+### 部署时钟修复（`etc/s2-rtc-first.conf`）
+
+```bash
+sudo install -D -m 644 etc/s2-rtc-first.conf /etc/modules-load.d/s2-rtc-first.conf
+sudo reboot   # 重启后生效
+```
+
+验证（重启后）：
+
+```bash
+cat /sys/class/rtc/rtc0/name            # 期望 rtc-hym8563
+sudo dmesg | grep -E 'registered as rtc|aliases ID|setting system clock'
+sudo hwclock -f /dev/rtc1 --show       # PMIC 那颗会从零计时，证明它无电池
+```
+
+回滚：`sudo rm /etc/modules-load.d/s2-rtc-first.conf` 后重启。该文件不受文件级增量 OTA 影响（`/etc` 下本包自带的散文件无包归属），但整根重铺类 OTA 会带走它，重装一次即可。
+
 ## 安装顺序
 
 先 DTB，再应用。顺序反了，应用卡片上写的新分档和内核实际行为会对不上。
@@ -63,7 +92,9 @@ sudo reboot
 
 ```bash
 sha256sum /boot/dtb/rockchip/rk3568-witxiaohui-s2.dtb
-# 应为 22c42fe1fef16c6d451d967bdec073de0dc0308b5b03db3672c134f39c667475
+# r1 应为 22c42fe1fef16c6d451d967bdec073de0dc0308b5b03db3672c134f39c667475
+sha256sum /boot/dtb/rockchip/rk3568-wocyber-s2-r2.dtb
+# r2 应为 db5c54bdd74c5ab02ff39d886b537846a91f3fe2241d4e7302e678f83e40a785
 ```
 
 ## 自愈版本检测脚本
@@ -138,13 +169,19 @@ grep -aE 'model_format:|RKNN pools' /usr/trim/logs/ai_manager/com.trim.face_det/
 | `dtb/rk3568-witxiaohui-s2-r1.dtb` | — | r1（74747 B） |
 | `dtb/rk3568-witxiaohui-s2-r1.dts` | — | r1 反编译文本，带中文注释 |
 | `dtb/r1.patch.diff` | — | orig → r1 的完整补丁 |
+| `dtb/rk3568-wocyber-s2-r2.dtb` | — | r2（74788 B）：r1 + `aliases rtc0`（别名仅作诊断，rtc0 归属由驱动加载顺序决定，靠 `etc/s2-rtc-first.conf` 提前加载 `rtc_hym8563` 拿到） |
+| `dtb/rk3568-wocyber-s2-r2.dts` | — | r2 反编译文本 |
+| `dtb/r2.patch.diff` | — | r1 → r2 的补丁（单行） |
 | `pkg/S2自愈最小包-1.1.17-合规版-r12.run` | `S2-dtb-selfheal-1.1.17-r12.run` | 含 r1 DTB 的自愈包，带 `s2-dtb-guard` 白名单（86383 B） |
 | `pkg/S2自愈最小包-1.0.1.run` | `S2-dtb-selfheal-1.0.1.run` | 真正最小版：只落 dtb + 锁 `fdtfile` + 开机扫盘（23416 B） |
+| `etc/s2-rtc-first.conf` | — | 6.6% 慢钟的定论修复：`/etc/modules-load.d/` 下放一行 `rtc_hym8563`，把带电池的 RTC 提前到 modules-load 阶段，退出 udev 抢号（306 B，sha `072d5531…2f3d`） |
 | `pkg/S2硬件管家-2.0.1.fpk` | `S2-HW-Manager-2.0.1.fpk` | 硬件管家 2.0.1（242883 B） |
 | `pkg/S2硬件管家-2.0.4.fpk` | `S2-HW-Manager-2.0.4.fpk` | 硬件管家 2.0.4：休眠盘不读温 + 风扇快照优先（249209 B） |
+| `pkg/S2硬件管家修复包-2.0.4-窗口版.sh` | — | 2.0.4 前端补丁：逐帧比对重绘 + 单调时钟推秒（117752 B，终端可跑，带回滚） |
 | `pkg/fnos_s2_npu_fix.sh` | `fnos_s2_npu_fix.sh` | NPU 应用层修复脚本，安装 / rollback（8494 B） |
 | `tool/S2自愈版本检测.sh` | `S2-Heal-Check.sh` | 只读体检：版本 / 文件完整度 / 服务 / 运行中 DTB / 三类分层运行形态（20928 B） |
-| `SHA256SUMS.txt` | — | 上述 10 个文件的校验值 |
+| `tool/S2自愈自检-窗口版.sh` | — | 只读自检：19 项硬件清单核对 + 当前 DTB 与 fnEnv 指向比对（14444 B） |
+| `SHA256SUMS.txt` | — | 上述 15 个文件的校验值 |
 
 Release 资产名只支持 ASCII，上传到 [Releases](https://github.com/hapsunnie/wocyber-s2-thermal/releases/tag/r1) 时中文被剥掉，所以改用了英文名。**资产文件与仓内 `pkg/` 下同名中文文件字节完全一致**，SHA256 也相同（1.0.1 `3ef9d95f…4f71e2`、1.1.17-r12 `a80f31d1…66e78e`、管家 `ebee106d…8ce4a03d`、NPU 脚本 `2cf6f777…a683c2`）。从 Release 下载后想按中文名安装，改回原名即可，fpk 与 run 都不检查文件名。
 
@@ -157,6 +194,12 @@ git config --global core.quotepath false
 ```
 
 ## 更新记录
+
+### r2 DTB + 2.0.4 窗口版补丁 + 自愈自检（2026-12-10）
+
+- **DTB r2**：只加一行 `aliases rtc0 = "/i2c@fdd40000/rtc@51";`。别名本身不决定 `rtc0` 归属（两颗驱动都是 `=m`、udev 并行探测，谁先注册谁拿号，实测 44:7 靠运气），真正定论的是新增的 `etc/s2-rtc-first.conf`（提前到 modules-load 阶段加载 `rtc_hym8563`）。`dtb/rk3568-wocyber-s2-r2.dtb` 74788 B，sha `db5c54bd…40a785`。
+- **2.0.4 窗口版补丁**（`pkg/S2硬件管家修复包-2.0.4-窗口版.sh`）：以 2.0.4 的 `app.js` 为基线，把逐帧比对重绘 + `performance.now` 单调时钟推秒移植进来，`fmtUptime` 任意量级都保留到秒；安装前备份、校验失败自动回滚，`index.html` 推到 `v=141`。载荷 82255 B，sha `a61b8e96…b3a7fa`。
+- **自愈自检**（`tool/S2自愈自检-窗口版.sh`）：只读脚本，核对 19 项硬件节点（RTC、风扇、温控区、NPU、HDMI、网口、SATA 等）在 DTB 里是存在还是多余，并直接指出当前运行的 DTB 与 `fnEnv` 指向的 DTB 是否一致。
 
 ### S2-Heal-Check 1.0（同步发布）
 
