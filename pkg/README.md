@@ -163,7 +163,7 @@ grep -aE 'model_format:|RKNN pools' /usr/trim/logs/ai_manager/com.trim.face_det/
 | `pkg/fnos_s2_npu_fix.sh` | `fnos_s2_npu_fix.sh` | NPU 应用层修复脚本，安装 / rollback（8494 B） |
 | `tool/Previous_Versions/S2自愈版本检测.sh` | `S2-Heal-Check.sh` | 只读体检：版本 / 文件完整度 / 服务 / 运行中 DTB / 三类分层运行形态（20928 B） |
 | `tool/Previous_Versions/S2自愈自检-窗口版.sh` | — | 只读自检：19 项硬件清单核对 + 当前 DTB 与 fnEnv 指向比对（14444 B） |
-| `SHA256SUMS.txt` | — | 上述 15 个文件的校验值 |
+| `SHA256SUMS.txt` | — | 本目录 7 个包的校验值（`Previous_Versions/` 内历史包不在清单内） |
 
 Release 资产名只支持 ASCII，上传到 [Releases](https://github.com/hapsunnie/wocyber-s2-thermal/releases/tag/r1) 时中文被剥掉，所以改用了英文名。**资产文件与仓内 `pkg/` 下同名中文文件字节完全一致**，SHA256 也相同（1.0.1 `3ef9d95f…4f71e2`、1.1.17-r12 `a80f31d1…66e78e`、管家 `ebee106d…8ce4a03d`、NPU 脚本 `2cf6f777…a683c2`）。从 Release 下载后想按中文名安装，改回原名即可，fpk 与 run 都不检查文件名。
 
