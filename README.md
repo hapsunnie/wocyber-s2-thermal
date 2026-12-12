@@ -28,7 +28,7 @@ Wocyber 智小惠 S2（`Rockchip RK3568 WITXIAOHUI S2 Board NAS`）的 CPU 温�
 
 原厂 DTB 的问题：75 ℃ passive 有 cooling-map，85 ℃ passive 是空壳没有 map，115 ℃ critical 高于 105 ℃ 的硬件断电点，等于永远走不到。结果是 75 ℃ 一步到位拉满，中间没有过渡，且软件关机形同虚设。
 
-改动明细见 `dtb/r1.patch.diff`，只有 3 个 hunk、8 处改动；节点数 563 → 565（新增 `cpu_alert2` 与 `map2`），属性 2331 → 2338。
+改动明细见 `dtb/Previous_Versions/r1.patch.diff`，只有 3 个 hunk、8 处改动；节点数 563 → 565（新增 `cpu_alert2` 与 `map2`），属性 2331 → 2338。
 
 ### r2 做了什么
 
@@ -165,10 +165,10 @@ grep -aE 'model_format:|RKNN pools' /usr/trim/logs/ai_manager/com.trim.face_det/
 
 | 仓内路径 | Release 资产名 | 说明 |
 | --- | --- | --- |
-| `dtb/rk3568-witxiaohui-s2.dtb.orig` | — | 原厂 DTB（74587 B） |
-| `dtb/rk3568-witxiaohui-s2-r1.dtb` | — | r1（74747 B） |
-| `dtb/rk3568-witxiaohui-s2-r1.dts` | — | r1 反编译文本，带中文注释 |
-| `dtb/r1.patch.diff` | — | orig → r1 的完整补丁 |
+| `dtb/Previous_Versions/rk3568-witxiaohui-s2.dtb.orig` | — | 原厂 DTB（74587 B） |
+| `dtb/Previous_Versions/rk3568-witxiaohui-s2-r1.dtb` | — | r1（74747 B） |
+| `dtb/Previous_Versions/rk3568-witxiaohui-s2-r1.dts` | — | r1 反编译文本，带中文注释 |
+| `dtb/Previous_Versions/r1.patch.diff` | — | orig → r1 的完整补丁 |
 | `dtb/rk3568-wocyber-s2-r2.dtb` | — | r2（74788 B）：r1 + `aliases rtc0`（别名仅作诊断，rtc0 归属由驱动加载顺序决定，靠 `etc/s2-rtc-first.conf` 提前加载 `rtc_hym8563` 拿到） |
 | `dtb/rk3568-wocyber-s2-r2.dts` | — | r2 反编译文本 |
 | `dtb/r2.patch.diff` | — | r1 → r2 的补丁（单行） |

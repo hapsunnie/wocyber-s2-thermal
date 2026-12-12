@@ -1,0 +1,5 @@
+* text=auto eol=lf
+
+*.fpk binary
+*.run binary
+*.dtb binary
