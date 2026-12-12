@@ -234,3 +234,9 @@ SHA256 `23423b6d47e325df6566215295af34d8162f81c3ab9b21321540f50527fa3788`（2492
 ```bash
 sudo tar -czPf /root/boot-backup-$(date +%Y%m%d).tar.gz /boot
 ```
+
+## 许可
+
+MIT License，见 [LICENSE](LICENSE)。版权归 hapsunnie。
+
+本仓库中衍生自上游 `wocyber_S2`（作者 Ben，<https://github.com/zm51432/wocyber.fpk>）的部分，其版权仍归原作者，按其原有许可使用；MIT 仅覆盖本仓库新增与修改的温控相关代码与文档。
