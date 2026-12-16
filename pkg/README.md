@@ -4,7 +4,7 @@ Wocyber 智小惠 S2（`Rockchip RK3568 WITXIAOHUI S2 Board NAS`）的 CPU 温�
 
 这块板子不在 fnOS 官方支持清单里，原厂 DTB 直接吃了 SoC 默认温度阈值，没有做板级覆写。本仓库提供一份重做过的 DTB，以及配套的硬件管家应用包，让风扇、降频、关机的节点符合这块被动散热板子的实际。
 
-> **镜像内嵌版**：想让刷完机就自带 DTB + 风扇 SoC/HDD 双路温控（不装管家也有），见 [wocyber-s2-fnos-img](https://github.com/hapsunnie/wocyber-s2-fnos-img)。那边配套 base 1.0.6（引擎 1.2.1）+ 自愈 2.0.2（B 档）+ 管家 2.0.5；底图请到 <https://fnnas.com/download-arm> 自行下载最新的**「友善 NanoPi R5C」**镜像。
+> **镜像内嵌版**：想让刷完机就自带 DTB + 风扇 SoC/HDD 双路温控（不装管家也有），见 [wocyber-s2-fnos-img](https://github.com/hapsunnie/wocyber-s2-fnos-img)。那边配套 base 1.0.6（引擎 1.2.1）+ 自愈 2.0.2（B 档）+ 管家 2.0.5；底图请到 <https://fnnas.com/download-arm> 自行下载最新的**「友善 NanoPi R5S」**镜像。
 
 ## 为什么不能直接替换 /boot 里的 dtb
 
