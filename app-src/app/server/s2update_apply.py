@@ -350,7 +350,7 @@ class Runner:
         self.log("安装已脱离当前进程执行，日志：%s" % log)
         return True
 
-
+    def extract(self):
         self.status("extracting", "解包", self.span(10, *APP_PCT))
         if os.path.isdir(self.stage):
             shutil.rmtree(self.stage, ignore_errors=True)
