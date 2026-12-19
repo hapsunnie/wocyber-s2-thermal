@@ -49,7 +49,7 @@
   };
 })();
 </script>
-<link rel="stylesheet" href="style.css?v=133">
+<link rel="stylesheet" href="style.css?v=135">
 <link rel="stylesheet" href="cards.css?v=128">
 <style>
 /* 脚本窗口权限徽标：随 .run 一起下发，不依赖 style.css */
@@ -281,24 +281,28 @@ label.row > input[type=text],label.row > input[type=password],label.row > select
     </details>
   </section>
 
-  <section class="card col-4">
-    <div class="card-hd"><i class="code">PWR</i><h2>定时开关机</h2><span class="hd-line"></span></div>
-    <label class="row switch"><input type="checkbox" id="sch-enable"><span>启用定时开关机</span></label>
-    <div class="row2">
-      <label class="row">每日关机 <input type="time" id="sch-shutdown"></label>
-      <label class="row">每日开机 <input type="time" id="sch-boot"></label>
-    </div>
-    <div class="btns"><button id="sch-apply">应用并保存</button></div>
-    <p class="hint" id="sch-hint">到点自动关机；定时开机需要机器一直通电。</p>
-  </section>
+  <!-- 右列：定时开关机 + 访问端口 竖排，与左侧风扇控制同行、左右对齐 -->
+  <div class="side-col col-4">
+    <section class="card">
+      <div class="card-hd"><i class="code">PWR</i><h2>定时开关机</h2><span class="hd-line"></span></div>
+      <label class="row switch"><input type="checkbox" id="sch-enable"><span>启用定时开关机</span></label>
+      <div class="row2">
+        <label class="row">每日关机 <input type="time" id="sch-shutdown"></label>
+        <label class="row">每日开机 <input type="time" id="sch-boot"></label>
+      </div>
+      <div class="btns"><button id="sch-apply">应用并保存</button></div>
+      <p class="hint" id="sch-hint">到点自动关机；定时开机需要机器一直通电。</p>
+    </section>
 
-  <!-- ================= 端口 / 补丁 / 脚本 ================= -->
-  <section class="card col-4">
-    <div class="card-hd"><i class="code">NET</i><h2>访问端口</h2><span class="hd-line"></span></div>
-    <label class="row">端口 <input type="number" id="port-v" min="1" max="65535"></label>
-    <div class="btns"><button id="port-save">保存并重启应用</button></div>
-    <p class="hint">保存后应用会自动重启，之后请用新端口访问。</p>
-  </section>
+    <section class="card">
+      <div class="card-hd"><i class="code">NET</i><h2>访问端口</h2><span class="hd-line"></span></div>
+      <label class="row">端口 <input type="number" id="port-v" min="1" max="65535"></label>
+      <div class="btns"><button id="port-save">保存并重启应用</button></div>
+      <p class="hint">保存后应用会自动重启，之后请用新端口访问。</p>
+    </section>
+  </div>
+
+  <!-- ================= 补丁 / 脚本 ================= -->
 
   <section class="card col-8" id="card-patches">
     <div class="card-hd"><i class="code">PCH</i><h2>自定义</h2><span class="hd-line"></span><span class="hd-dot"></span></div>
@@ -394,7 +398,7 @@ label.row > input[type=text],label.row > input[type=password],label.row > select
 </div>
 
 <script src="app.js?v=137"></script>
-<script src="cards.js?v=130"></script>
+<script src="cards.js?v=131"></script>
 <script src="update.js?v=2"></script>
 </body>
 </html>

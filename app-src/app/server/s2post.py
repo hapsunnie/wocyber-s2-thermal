@@ -20,9 +20,10 @@
                 checksum / desc 正文 / service_port / ctl_stop 一律不碰
     3) cards    把随包卡片里 auto_update: true 的对齐到 /usr/local/share/s2-cards/
                 （应用启动时也会对齐一次，这里只是让升级后立刻生效）
-    4) 应用中心 更新 PostgreSQL appcenter.app 里这一行的 version、name 尾部版本、
-                i18n 介绍标题里的版本串，并把 is_stop 复位（界面读的是库，不是磁盘清单；
-                旧值先快照成 json，带 rollback_sql）
+
+    说明：第四段版本号只用于不经应用中心的轻量修补（就地覆盖代码，不写应用中心
+    数据库）；凡涉及 install / uninstall 回调的变更，必须走应用中心 fpk 安装，
+    中心库的版本与介绍由应用中心自己写，本脚本不碰 PostgreSQL。
 
 用法（由 s2update_apply.py 调用，也可手工补跑）：
     python3 s2post.py --job /vol1/@appdata/s2hwctl/update/job.json \
@@ -187,156 +188,6 @@ def stamp_manifest(root, version, notes):
             pass
 
 
-# ---------------------------------------------------------------- 4) 应用中心记录
-# 应用中心的「当前版本 / 名称」不读 /var/apps/<app>/manifest —— 它在安装 fpk 时把
-# version、name 写进 PostgreSQL 的 appcenter.app 表，之后一律读这张表。所以只在磁盘
-# 清单上盖章，界面永远停在 fpk 那次安装的版本。这里补一步：按 app_name 单行更新
-# 两列（version、name 尾部的版本串），改前把旧值快照成 json + 可直接回滚的 sql。
-AC_DB = "appcenter"
-AC_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
-
-
-def _psql(sql, tmpdir, timeout=30):
-    """以 postgres 身份跑一条 SQL。用临时文件传语句，避免引号在多层 shell 里失真。"""
-    path = os.path.join(tmpdir, "s2post-%d.sql" % int(time.time() * 1000))
-    try:
-        with open(path, "w", encoding="utf-8", newline="\n") as f:
-            f.write(sql.rstrip("\n") + "\n")
-        r = run(["runuser", "-u", "postgres", "--", "psql", "-d", AC_DB,
-                 "-At", "-q", "-v", "ON_ERROR_STOP=1", "-f", path], timeout=timeout)
-    except Exception as e:
-        log("⚠ 连不上应用中心数据库：%r" % (e,))
-        return None
-    finally:
-        try:
-            os.remove(path)
-        except Exception:
-            pass
-    if not r or r.returncode != 0:
-        log("⚠ 数据库查询失败：%s" % (((r.stderr or r.stdout) if r else "")[-180:].strip()))
-        return None
-    return (r.stdout or "").strip()
-
-
-def sync_appcenter(root, version, upd, notes=""):
-    """让应用中心的显示与真实安装一致。
-
-    详情页那一屏的字来自四个不同字段，少改一个就会错位（出现过「当前版本 2.0.12、
-    标题还是 2.0.4」）：
-        app.version                      → 「当前版本」
-        app.name                         → 列表里的名字
-        i18n.zh-CN.DisplayName           → 详情页标题（和 name 同形但是独立字段）
-        i18n.zh-CN.Desc 开头「· x.y.z」  → 应用介绍首行
-        i18n.zh-CN.ChangeLog             → 更新说明
-    另外 app.is_stop 记的是「是否被停过」，在线升级是应用自己重启的，应用中心不会跟着
-    复位，界面就会显示成「启用」（看着像待启用）—— 升级成功后置 false。
-    """
-    ver = str(version or "").strip()
-    if not AC_VERSION_RE.match(ver):
-        log("版本串不合法（%r），跳过应用中心记录同步" % (ver,))
-        return
-    app = os.path.basename(root.rstrip("/")) or "s2hwctl"
-
-    cols = _psql("select count(*) from information_schema.columns "
-                 "where table_name='app' and column_name in "
-                 "('version','name','is_stop','i18n_matadata');", upd)
-    if cols is None:
-        return
-    if cols.strip() != "4":
-        log("⚠ 应用中心表结构与预期不符（version/name/is_stop/i18n_matadata 列不全），跳过")
-        return
-
-    raw = _psql("select json_build_object('id', id, 'version', version, 'name', name, "
-                "'is_stop', is_stop, 'i18n', i18n_matadata::jsonb)::text "
-                "from app where app_name = '%s';" % app, upd)
-    if raw is None:
-        return
-    if not raw:
-        log("应用中心没有 %s 的记录（可能不是经应用中心安装），跳过" % app)
-        return
-    try:
-        cur = json.loads(raw)
-    except Exception as e:
-        log("⚠ 应用中心记录解析失败：%r" % (e,))
-        return
-
-    i18n = cur.get("i18n") or {}
-    zh = i18n.get("zh-CN") or {}
-    cur_ver, cur_name = str(cur.get("version") or ""), str(cur.get("name") or "")
-    cur_stop = bool(cur.get("is_stop"))
-    cur_dn = str(zh.get("DisplayName") or "")
-    cur_desc = str(zh.get("Desc") or "")
-    cur_cl = str(zh.get("ChangeLog") or "")
-
-    new_ver = ver
-    new_name = re.sub(r"\d+\.\d+\.\d+$", ver, cur_name) if cur_name else cur_name
-    new_dn = re.sub(r"\d+\.\d+\.\d+$", ver, cur_dn) if cur_dn else cur_dn
-    new_desc = re.sub(r"·[ \t]*\d+\.\d+\.\d+", "· " + ver, cur_desc, count=1) if cur_desc else cur_desc
-    note = " ".join(str(notes or "").split())
-    if len(note) > 120:
-        note = note[:120] + "…"
-    if cur_cl.startswith("v" + ver):
-        new_cl = cur_cl
-    elif note:
-        new_cl = "v%s｜%s｜%s" % (ver, note, cur_cl)
-    else:
-        new_cl = "v%s｜%s" % (ver, cur_cl)
-
-    changed = [k for k, a, b in (("当前版本", cur_ver, new_ver),
-                                 ("名称", cur_name, new_name),
-                                 ("标题", cur_dn, new_dn),
-                                 ("介绍标题", cur_desc, new_desc),
-                                 ("更新说明", cur_cl, new_cl)) if a != b]
-    if cur_stop:
-        changed.append("启用状态")
-    if not changed:
-        log("应用中心记录已是 v%s（版本/标题/介绍/更新说明/启用状态），未改动" % ver)
-        return
-
-    snap = os.path.join(upd, "appcenter-prev-%s.json" % time.strftime("%Y%m%d-%H%M%S"))
-    try:
-        with open(snap, "w", encoding="utf-8", newline="\n") as f:
-            json.dump({"id": cur.get("id"), "version": cur_ver, "name": cur_name,
-                       "is_stop": cur_stop, "i18n": i18n,
-                       "rollback_sql":
-                           "update app set version=%s, name=%s, is_stop=%s, i18n_matadata=%s::jsonb "
-                           "where id=%s;" % (_sql_quote(cur_ver), _sql_quote(cur_name),
-                                             "true" if cur_stop else "false",
-                                             _sql_quote(json.dumps(i18n, ensure_ascii=False)),
-                                             cur.get("id"))},
-                      f, ensure_ascii=False, indent=1)
-        log("应用中心旧记录已备份：%s" % snap)
-    except Exception as e:
-        log("⚠ 备份旧记录失败（%r），本次不改数据库" % (e,))
-        return
-
-    new_zh = dict(zh)
-    if new_dn:
-        new_zh["DisplayName"] = new_dn
-    if new_desc:
-        new_zh["Desc"] = new_desc
-    if new_cl:
-        new_zh["ChangeLog"] = new_cl
-    new_i18n = dict(i18n)
-    new_i18n["zh-CN"] = new_zh
-
-    out = _psql("update app set version = %s, name = %s, is_stop = false, "
-                "i18n_matadata = %s::jsonb where app_name = %s "
-                "returning version, name, is_stop, "
-                "i18n_matadata::jsonb #>> '{zh-CN,DisplayName}';"
-                % (_sql_quote(new_ver), _sql_quote(new_name),
-                   _sql_quote(json.dumps(new_i18n, ensure_ascii=False)), _sql_quote(app)), upd)
-    if out is None:
-        log("⚠ 应用中心记录未更新（数据库拒绝），界面仍是 v%s" % cur_ver)
-        return
-    log("应用中心记录已同步：%s → %s（%s；回滚见 %s 里的 rollback_sql）"
-        % (cur_ver, ver, "、".join(changed), os.path.basename(snap)))
-
-
-def _sql_quote(s):
-    return "'" + str(s or "").replace("'", "''") + "'"
-
-
 # ---------------------------------------------------------------- 3) 随包卡片
 def sync_cards(root):
     src = os.path.join(root, "cards")
@@ -394,7 +245,6 @@ def main():
     if app:
         sync_cmd(stage, root, upd)
         stamp_manifest(root, version, app.get("notes"))
-        sync_appcenter(root, version, upd, app.get("notes"))
     else:
         log("本次没有应用层变更，只对齐卡片")
     sync_cards(root)

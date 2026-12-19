@@ -1,15 +1,15 @@
 {
-  "schema": 2,
+  "schema": 1,
   "app": "s2hwctl",
-  "kind": "fpk",
-  "version": "2.0.6",
-  "min_from": "2.0.4",
-  "published": "2026-12-20 01:47",
-  "notes": "随包前端与在线升级卡同步到当前版本；应用层仍由应用中心安装。",
-  "size": 303439,
-  "sha256": "beb416287775fe3718d245f55813ffab6f771c1404a074cf17f73412ee25308e",
-  "url": "s2hwctl-2.0.6.fpk",
+  "version": "2.0.6.1",
+  "min_from": "2.0.5",
+  "published": "2026-12-20 02:50",
+  "notes": "定时开关机与访问端口并入右侧竖排卡片，与风扇控制同行对齐；两卡均分整行高度，版面更整齐。",
+  "size": 255373,
+  "sha256": "c9df073a2adfc0e30d50ef3d4dd0ed9b32ffe03f8cd55c89c0988aa82fd2247a",
+  "url": "s2hw-update-2.0.6.1.tar.gz",
   "mirrors": [],
+  "files": 40,
   "system": {
     "type": "s2-base-pkg",
     "version": "1.0.8",
@@ -30,5 +30,5 @@
     "reboot": false
   },
   "sig_alg": "ed25519",
-  "sig": "ryZ7ooFZxPlHtTfHQWuAF2WRrMPdngXaJn5Hkp0BBgMdu4EOx+WIal7K1Ww7nPz1d6XpfD5Lbnkenmtje0J3DA=="
+  "sig": "hz8abZT/E2OB/wWXkiRVKMPbMaeEGEb7ivXP0MV8igmX3XYQ/b8vOLbXjw0SOKxUN8OQE4rC5SDb4FtOywRCAQ=="
 }

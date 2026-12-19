@@ -43,7 +43,7 @@
   function sectionOf(sub) {
     var title = TITLE_OF_SUB[sub];
     if (!title) return null;
-    return qa('main.grid > section.card').filter(function (s) {
+    return qa('main.grid section.card').filter(function (s) {
       var h = q('.card-hd h2', s);
       return h && h.textContent.trim().indexOf(title) === 0;
     })[0] || null;
