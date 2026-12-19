@@ -326,7 +326,9 @@ def main():
             if not m:
                 sys.exit("无法从文件名推导自愈版本，请显式传 --heal-version")
             hver = m.group(1)
-        hname = "S2自愈-%s.run" % hver
+        # 清单里的 url 必须是纯 ASCII：设备端下载用裸 urllib，不做 quote，
+        # 中文文件名会在 http.client 编码阶段抛 UnicodeEncodeError。
+        hname = "s2-heal-%s.run" % hver
         hdst = os.path.join(args.out, hname)
         if os.path.abspath(hdst) != hp:
             shutil.copy2(hp, hdst)
