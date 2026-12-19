@@ -1,17 +1,17 @@
 {
   "schema": 1,
   "app": "s2hwctl",
-  "version": "2.0.6",
+  "version": "2.0.7",
   "min_from": "2.0.5",
-  "published": "2026-12-19 13:02",
-  "notes": "新增「在线升级」卡片：基础包（含 DTB）、自愈包、S2 硬件管家三条线共用一条已验签的升级通道；卡片启用后驻留每日检查（每 24 小时 + 开机 5 分钟）；状态只显示「检查中 / 有更新 / 无更新 / 检查失败」，源可达但暂无发布时按「无更新」处理；标签徽标按启用状态显示「已开启 / 已停止」；外观沿用主面板主题与控件。",
-  "size": 231302,
-  "sha256": "a05099933e1f79054d6ffa8a2ae091e275f036e66174971762636e2ac030b365",
-  "url": "s2hw-update-2.0.6.tar.gz",
+  "published": "2026-12-19 13:37",
+  "notes": "新增「在线升级」卡片：基础包（含 DTB）、自愈包、S2 硬件管家三条线共用一条已验签的升级通道；卡片启用后驻留每日检查；状态只显示「检查中 / 有更新 / 无更新 / 检查失败」，源可达但暂无发布时按「无更新」处理；标签徽标按启用状态显示「已开启 / 已停止」；升级同时同步应用中心回调 install_callback / uninstall_callback，卸载可完整清除 update timer、两个 unit 与更新卡片，重装后按原选择接回每日检查；外观沿用主面板主题与控件。",
+  "size": 246274,
+  "sha256": "90289f9f8fcf5b42fefff2f07bc2408755c1161ee09c5ed81bc0e3779e5a3efe",
+  "url": "s2hw-update-2.0.7.tar.gz",
   "mirrors": [
-    "https://github.com/hapsunnie/wocyber-s2-thermal/releases/latest/download/s2hw-update-2.0.6.tar.gz"
+    "https://github.com/hapsunnie/wocyber-s2-thermal/releases/latest/download/s2hw-update-2.0.7.tar.gz"
   ],
-  "files": 37,
+  "files": 39,
   "sig_alg": "ed25519",
-  "sig": "KT5YNVbIhFX3z/yurSyBqRioon48Be4m79bsr3bw51b5Os6IarMcrvtUjwLidPrMkPY2rONRJ+rNhqPQdzIhDA=="
+  "sig": "p9uWXBnju+9qi09KuCalf00CIl3IeqZdqJi4gfaEF2mW67qnpAYpLoc7KrCfWSgMolU3Ng1M/1dnaLvLa1IkCA=="
 }
