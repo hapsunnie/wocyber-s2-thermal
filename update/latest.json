@@ -1,0 +1,15 @@
+{
+  "schema": 2,
+  "app": "s2hwctl",
+  "kind": "fpk",
+  "version": "2.0.5",
+  "min_from": "2.0.4",
+  "published": "2026-12-19 16:32",
+  "notes": "内置在线升级：卡片下载整包后交给应用中心安装。",
+  "size": 300491,
+  "sha256": "038c0aac5da547b686bc612c86ad9cded49d8875f46a375ea9806b2ea2680a89",
+  "url": "s2hwctl-2.0.5.fpk",
+  "mirrors": [],
+  "sig_alg": "ed25519",
+  "sig": "xqHFgAVgCxpIbJ2e476cYYKNR6u5yaXkQHYHVE+wNt34NzPh7s7hkTiiQiBfwJDeFJCcAx9GLKJDvUz+0a+qCA=="
+}
