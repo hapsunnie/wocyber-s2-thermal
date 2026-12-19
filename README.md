@@ -19,7 +19,7 @@
 | `publish/keys/s2update.key` | **私钥，绝不提交**（同目录 `.gitignore` 已排除 `*.key`） |
 | `publish/update.conf.example` | 设备端更新源样例（`UPDATE_URLS / UPDATE_TIMEOUT / AUTO_CHECK`） |
 | `install/install-online-update.sh` | 一次性安装器（把更新能力 + 在线更新卡片铺到已装的 2.0.5；`--dry-run/--yes/--restore`）。载荷默认取 `app/` |
-| `install/s2update-install-1.1.0.run` | 上面安装器的自解压单文件版：拖进「脚本修复窗口」即可。**文件清单只从安装器的 `FILES=` 解析**，不另抄一份 |
+| `install/s2update-install-1.2.14.run` | 上面安装器的自解压单文件版：拖进「脚本修复窗口」即可。**文件清单只从安装器的 `FILES=` 解析**，不另抄一份 |
 | `publish/build_install_run.py` | 生成 `.run`：解析 `FILES=`（`cmd/*` 取工程根 `cmd/`，其余取 `app/`）→ 打包 `install/` + `app/` → 拼自解压壳；壳必须在 `#__S2_PAYLOAD_BELOW__` 之前 `exit`，否则 bash 会继续解析二进制载荷 |
 
 **`.run` 必须满足脚本网关（`s2gate`）的硬要求**，否则窗口直接拒收：
@@ -44,7 +44,7 @@ python publish/build_update.py --src app --version 2.0.7 \
 
 # 再加/单推自愈包（模式收敛，不含 dtb；mode 留空=沿用设备当前档位）
 python publish/build_update.py --src app --version 2.0.7 --notes "..." --out update \
-  --heal-pkg D:\path\S2自愈-2.0.3.run
+  --heal-pkg D:\path\s2-heal-2.0.3.run
 
 git add update/
 git commit -m "release: 2.0.7" && git push
@@ -61,10 +61,10 @@ git commit -m "release: 2.0.7" && git push
 **设备首次装（2.0.5 → 具备在线更新 + 卡片）**
 
 ```bash
-python publish\build_install_run.py 1.1.0      # 产出 install\s2update-install-1.1.0.run
+python publish\build_install_run.py 1.2.14      # 产出 install\s2update-install-1.2.14.run
 ```
 
-把 `.run` 拖进管家「脚本修复窗口」执行即可（窗口内自动免 y/N）；也可在 NAS 上 `bash s2update-install-1.1.6.run --dry-run` 先看会改哪些文件。装完应用版本仍是 2.0.5，卡片会提示 2.0.7 可更新——点一次「更新」就完成全链路验证。
+把 `.run` 拖进管家「脚本修复窗口」执行即可（窗口内自动免 y/N）；也可在 NAS 上 `bash s2update-install-1.2.14.run --dry-run` 先看会改哪些文件。装完应用版本不变，卡片会提示当前最新版可更新——点一次「更新」就完成全链路验证。
 
 **清单签名（一次性配置，之后自动）**
 
@@ -109,8 +109,8 @@ python publish\sign_manifest.py --keygen      # 生成 publish/keys/s2update.key
 
 **上线前的缺口已关掉**：清单 ed25519 签名 + 载荷白名单已实现并实测（篡改即整份拒绝、无公钥只能推应用层、未知 type 丢弃）。剩下的是流程性动作，不是代码缺口。
 
-Gitee（`hapsunnie/wocyber-s2-thermal`，Pull 镜像）5 分钟内自动同步；设备端默认源：
-`https://gitee.com/hapsunnie/wocyber-s2-thermal/raw/main/update/latest.json` → 失败再走 GitHub Release。
+Gitee（`hapsunnie/wocyber-s2-thermal`，Pull 镜像）5 分钟内自动同步。清单按版本线分级、文件名均为 `latest.json`：旧版升级器读 `update/`，2.0.7 起的新升级器读 `update-v2/`；新包内置默认源：
+`https://gitee.com/hapsunnie/wocyber-s2-thermal/raw/main/update-v2/latest.json` → 失败再走 GitHub Release。
 
 ## 边界（升级器只做这些）
 
@@ -122,7 +122,7 @@ Gitee（`hapsunnie/wocyber-s2-thermal`，Pull 镜像）5 分钟内自动同步�
 
 ## 当前状态
 
-- 版本线：应用 `app/server/VERSION`=2.0.6.3；载荷（基础包 / 自愈包）各自独立版本，互不绑定。
+- 版本线：应用发布线 2.0.7（旧线 fpk 兜底整包）→ 2.0.7.1（新线 tar.gz 就地覆盖）；源码树 `app/server/VERSION` 保留 2.0.6.3，打包时由 `--version` 覆盖包内。载荷（基础包 1.0.8 / 自愈包 2.0.2）各自独立版本，互不绑定。
 - **2.0.7 的内容**：新增「在线升级」章节 + 卡片（页面 `main.grid` 里 `col-12`、`data-s2c-anchor="update"`，卡片没装整块隐藏）。
   - 卡片上的 **启用 / 停用只管这张卡的驻留服务**：启用 = 写 `s2hw-update-check.timer`（开机 5 分钟后 + 每 24 小时检查一次）并写 `var/update/auto.enabled`；停用 = 停掉 timer。与升级/回滚无关，不会因为停用而丢掉已下载的更新或降版本。
   - 启用后卡片展开三块：**基础包（含 DTB）/ 自愈包 / S2 硬件管家**，各自显示当前版本、最新版本、是否有更新，并各有独立「更新」按钮（点一次只装那一段；`start_update` 用 `only` 限定）。
@@ -130,7 +130,7 @@ Gitee（`hapsunnie/wocyber-s2-thermal`，Pull 镜像）5 分钟内自动同步�
   - 页面顶部提示条（`update.js`）读 `/api/update/check?cached=1`（只读缓存），点「去更新」滚到卡片；安装动作只有卡片一处。
   - 卡片随包走：`card.json` 里 `auto_update: true` 的卡片由 `server.py:sync_bundled_cards()`（启动时）与 `s2update_apply.sync_cards()`（升级应用层后）幂等对齐到 `/usr/local/share/s2-cards/<id>`，用户自己写的卡不动。
 - 三线判定 + 签名链路本地实测通过：app 2.0.5→2.0.7、基础包 1.0.8→1.0.9、自愈 2.0.2→2.0.3；篡改清单整份拒绝；无公钥只放应用层；`type` 白名单生效；单次验签约 6 ms。
-- `update/` 已生成带签名的 2.0.6.3 发布物（**40 文件 / 255424 B / sha256 `8128e828…6008`**，`sign_manifest.py --verify` 通过）；tar.gz 就地覆盖代码，不写应用中心数据库。自解压安装包本次未重打，沿用 `install/s2update-install-1.1.6.run`（89418 B / sha256 `349063c3…c934be`）。
+- 分级发布物（双目录清单均 ed25519 签名、`--verify` 通过，清单-包体 size/sha 复核吻合）：旧线 `update/` 放 2.0.7 fpk（**304291 B / sha256 `bb61d51c…7ef0e78`**，应用中心整包安装，内嵌修复版 apply.py 与 v2 派生升级器）；新线 `update-v2/` 放 2.0.7.1 tar.gz（**40 文件 / 256048 B / sha256 `df16fbd3…06169c`**，就地覆盖代码，不写应用中心数据库）。
 - **生命周期回调随升级同步**：`cmd/install_callback` 与 `cmd/uninstall_callback` 不在 `@appcenter` 里（在 `/var/apps/s2hwctl/cmd/`），由**随包发布的 `server/s2post.py`** 在升级用新代码跑完之后同步：白名单两个文件、内容相同跳过、`bash -n` 预检、`tar` 备份到 `cmd-prev-<ts>.tar.gz`、失败只记日志不判升级失败。注意 `S2_APP_CMD` 的值是 `cmd/main` 这个**文件**路径（`cmd/main` 注入给子进程的就是它），任何把它当目录用的代码都会在 `/var/apps/<app>/cmd/main` 上 `mkdir` 失败，必须先 `dirname` 再校验 basename 为 `cmd`。新版卸载回调会`disable --now` 并删除 `s2hw-update-check.{service,timer}`、清掉 `/usr/local/share/s2-cards/update`；新版安装回调只在 `var/update/auto.enabled` 存在时把 timer 接回来，绝不主动开启。
 - 卡片 `card.json` 增加 `control: false`：不控制硬件的卡（如「在线升级」）不再在标签条上戴「生效中」徽标；`server.py` 的 `_cards_scan()` 把该字段透传进 members，`cards.js` 的 `live` 态与 `mark()` 只对 `control !== false` 的卡生效。`active` 语义未变，`cards_guard` 仍按 active 放行本卡写操作。
 - 徽标三级来源（`cards.js` 的 `paint()`）：`live` → 「生效中」；否则看卡片自报的 `s2card:badge`（`detail {subclass,id,text,tone}`）→ 按文本渲染（`.s2c-lk.off` 为灰底「已停止」）；两者都没有就不挂徽标。「在线升级」卡在 `paint()` 里按 `enabled` 自报「已开启 / 已停止」。

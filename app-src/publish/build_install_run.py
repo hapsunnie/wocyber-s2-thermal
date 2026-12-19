@@ -177,4 +177,4 @@ def build(version):
 
 
 if __name__ == "__main__":
-    build(sys.argv[1] if len(sys.argv) > 1 else "1.1.0")
+    build(sys.argv[1] if len(sys.argv) > 1 else "1.2.14")

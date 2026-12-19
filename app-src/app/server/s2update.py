@@ -60,12 +60,16 @@ PUBKEY_FILE = os.environ.get("S2_UPDATE_PUBKEY", os.path.join(HERE, "s2update_pu
 SIG_ALG = "ed25519"
 ALLOWED_TYPES = ("s2-base-pkg", "s2-heal")   # 系统载荷白名单：清单不能凭任意命令让设备执行
 
+# 基线源地址（目录段 update/）。本版升级器读取后由 _v2_url 追加 -v2，
+# 派生到新线目录 update-v2/；清单文件名均为 latest.json，新旧线文件名不变。
 DEFAULT_URLS = [
-    # 主源：Gitee 镜像仓库的 update/ 目录（国内直连快，GitHub→Gitee 自动 Pull 同步）
+    # 主源：Gitee 镜像仓库（国内直连快，GitHub→Gitee 自动 Pull 同步）
     "https://gitee.com/hapsunnie/wocyber-s2-thermal/raw/main/update/latest.json",
-    # 备源：GitHub Release 的 latest.json（跟随 latest 标签）
+    # 备源：GitHub Release（跟随 latest 标签，附件名带目录前缀）
     "https://github.com/hapsunnie/wocyber-s2-thermal/releases/latest/download/latest.json",
 ]
+# 版本线目录后缀：旧线 update/，本版升级器走新线 update-v2/
+LINE_SUFFIX = "-v2"
 CACHE_TTL = 6 * 3600
 UA = "s2hwctl-updater/1.0 (+https://github.com/hapsunnie/wocyber-s2-thermal)"
 MAX_MANIFEST = 256 * 1024
@@ -93,8 +97,39 @@ def _write_atomic(path, text):
     os.replace(tmp, path)
 
 
+def _v2_url(u):
+    """基线源地址派生到新线目录：update → update-v2；GitHub 扁平附件补 update-v2/ 前缀。
+
+    已带目录前缀的自定义源原样返回，不重复加后缀。
+    """
+    m = re.search(r"releases/latest/download/(.+)$", u)
+    if m:
+        tail = m.group(1)
+        if tail == "latest.json":
+            return u.replace("/download/latest.json",
+                            "/download/update%s/latest.json" % LINE_SUFFIX)
+        return u
+    return re.sub(r"/update/latest\.json",
+                  "/update%s/latest.json" % LINE_SUFFIX, u)
+
+
+def _is_legacy_url(u):
+    """识别旧版升级器线的源地址（遗留配置）。
+
+    清单按版本线分级、文件名均为 latest.json：旧线在 update/，新线在 update-v2/。
+    新升级器不允许被旧安装器写进 etc 的旧源拉回旧线 —— 命中旧线特征的地址剔除，
+    过滤后一条不剩时回退包内内置默认（当前包所属线）。
+    """
+    m = re.search(r"releases/latest/download/(.+)$", u)
+    if m:
+        # GitHub 扁平附件：不带目录前缀的 latest.json 属旧线，带 update-v2/ 前缀属新线
+        return m.group(1) == "latest.json"
+    # Gitee raw：目录段为 update/（非 update-v2/）即旧线
+    return bool(re.search(r"/update/latest\.json(?:\?|$)", u)) and "/update-v2/" not in u
+
+
 def _load_conf():
-    conf = {"urls": list(DEFAULT_URLS), "timeout": 4, "auto_check": 1}
+    conf = {"urls": [_v2_url(u) for u in DEFAULT_URLS], "timeout": 4, "auto_check": 1}
     raw = _read(CONF_FILE)
     for line in raw.splitlines():
         line = line.strip()
@@ -104,6 +139,7 @@ def _load_conf():
         k, v = k.strip().upper(), v.strip()
         if k == "UPDATE_URLS":
             urls = [u.strip() for u in re.split(r"[,\s]+", v) if u.strip()]
+            urls = [u for u in urls if not _is_legacy_url(u)]
             if urls:
                 conf["urls"] = urls
         elif k == "UPDATE_TIMEOUT":
@@ -397,9 +433,12 @@ def check(force=False, cached=False):
                 signed = True
             latest = str(man["version"])
             base = url.rsplit("/", 1)[0] + "/"
+
+            def _abs(u):
+                return urllib.parse.urljoin(base, u) if u and not re.match(r"^https?://", u) else u
+
             pkg = man.get("url") or ""
-            if pkg and not re.match(r"^https?://", pkg):
-                pkg = urllib.parse.urljoin(base, pkg)
+            pkg = _abs(pkg)
             out = {
                 "ok": True,
                 "enabled": True,
@@ -413,8 +452,7 @@ def check(force=False, cached=False):
                 # 载荷形态：fpk=整包交给应用中心安装（正规升级）；tar.gz=历史就地覆盖
                 "kind": str(man.get("kind") or "tar.gz"),
                 "url": pkg,
-                "mirrors": [urllib.parse.urljoin(base, u) if not re.match(r"^https?://", u)
-                            else u for u in (man.get("mirrors") or [])],
+                "mirrors": [_abs(u) for u in (man.get("mirrors") or [])],
                 "min_from": str(man.get("min_from") or ""),
                 "force": bool(man.get("force")),
                 "source": url,
@@ -492,6 +530,9 @@ def start_update(body):
         app_ok = app_ok and only == "app"
         sys_ok = sys_ok and only == "system"
         heal_ok = heal_ok and only == "heal"
+    # fpk 整包升级会把本进程一并停掉，不能与基础包/自愈包同批（apply 侧也有兜底拒绝）
+    if info.get("kind") == "fpk":
+        sys_ok = heal_ok = False
     if not app_ok and not sys_ok and not heal_ok:
         return {"ok": False, "msg": "没有可用的新版本", "check": info}
     if app_ok and str(body.get("version") or info.get("latest")) != info.get("latest"):

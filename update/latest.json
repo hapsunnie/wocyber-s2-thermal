@@ -1,15 +1,15 @@
 {
-  "schema": 1,
+  "schema": 2,
   "app": "s2hwctl",
-  "version": "2.0.6.3",
+  "kind": "fpk",
+  "version": "2.0.7",
   "min_from": "2.0.5",
-  "published": "2026-12-20 03:44",
-  "notes": "两列档布局：定时开关机与访问端口容器跨整行并排各半，卡片宽度与其他半行卡片对齐；单列档回到竖排堆叠。",
-  "size": 255424,
-  "sha256": "8128e828a3d430a48acca0593b540f82604cf4d39d9f36ea298f8692c78f6008",
-  "url": "s2hw-update-2.0.6.3.tar.gz",
+  "published": "2026-12-20 05:35",
+  "notes": "在线升级按版本分级交付：本版经应用中心整包安装；后续版本在新通道内连续更新。",
+  "size": 304291,
+  "sha256": "bb61d51c6edc505b3e8cd1a8ad57fe6457c52a8a70caf59005867a25d7ef0e78",
+  "url": "s2hwctl-2.0.7.fpk",
   "mirrors": [],
-  "files": 40,
   "system": {
     "type": "s2-base-pkg",
     "version": "1.0.8",
@@ -30,5 +30,5 @@
     "reboot": false
   },
   "sig_alg": "ed25519",
-  "sig": "XBhfIPHDL5Ai9Cd8ntCGOUHEYAQJ86sbuBersl8vI+ocrbumdm/oZVCJ5xfvDt7OZk2Mmw7/FZqFjvXsEevIDg=="
+  "sig": "JNRVECDrjJMim9EUFwbmzZdqu6EJzBHzNUkXq8/k05kuACKqlV+0NKFUylUswCRyoIC+TKpcHVjpGD5ye4DWDg=="
 }

@@ -201,7 +201,7 @@ def main():
     ap.add_argument("--system-version", default="", help="系统补丁版本号，留空则从文件名推导")
     ap.add_argument("--system-min-from", default="", help="系统补丁要求的最低基础包版本")
     ap.add_argument("--system-reboot", action="store_true", help="系统补丁需重启才生效")
-    ap.add_argument("--heal-pkg", default="", help="自愈包文件（S2自愈-*.run），一起发布")
+    ap.add_argument("--heal-pkg", default="", help="自愈包文件（s2-heal-*.run），一起发布")
     ap.add_argument("--heal-version", default="", help="自愈包版本，留空则从文件名推导")
     ap.add_argument("--heal-min-from", default="", help="自愈包要求的最低已装自愈版本")
     ap.add_argument("--heal-mode", default="", choices=["", "a", "b", "c"],
@@ -251,13 +251,9 @@ def main():
             "mirrors": [m.rstrip("/") + "/" + pkg_name for m in args.mirror_url],
         }
         log("整包：%s（%d B，sha256 %s…）→ 由应用中心安装" % (pkg_name, size, digest[:12]))
-        pkg_existed = True
     else:
-        pkg_existed = False
         pkg_name = "s2hw-update-%s.tar.gz" % args.version
         pkg_path = os.path.join(args.out, pkg_name)
-
-    if not pkg_existed:
         stage = tempfile.mkdtemp(prefix="s2upd-")
         cmd_src = args.cmd_src or os.path.join(os.path.dirname(src), CMD_DIR)
         try:
@@ -266,10 +262,8 @@ def main():
             names = make_tar(stage, pkg_path)
         finally:
             shutil.rmtree(stage, ignore_errors=True)
-
         size = os.path.getsize(pkg_path)
         digest = sha256_of(pkg_path)
-
         url = pkg_name if not args.base_url else args.base_url.rstrip("/") + "/" + pkg_name
         manifest = {
             "schema": 1,

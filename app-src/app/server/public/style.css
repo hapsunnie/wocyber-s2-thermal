@@ -111,13 +111,14 @@ main.grid{
 }
 .col-4{grid-column:span 4}.col-6{grid-column:span 6}
 .col-8{grid-column:span 8}.col-12{grid-column:span 12}
-/* 右列容器：宽屏三列时两卡竖排均分整行高度；两列档（820–1180）容器跨整行、内部并排各半；
-   单列档（<820）回到竖排堆叠。间距沿用栅格 gap。 */
+/* 右列容器：宽屏三列与单列档两卡竖排、按内容自然高度；两列档（821–1180）容器跨整行、
+   内部并排各半（卡片 flex 平分宽度，高度随内容）。间距沿用栅格 gap。 */
 .side-col{display:flex;flex-direction:column;gap:16px;min-width:0}
-.side-col .card{flex:1 1 0;min-height:0;min-width:0}
-@media(max-width:1180px){
+.side-col .card{flex:0 1 auto;min-height:0;min-width:0}
+@media(min-width:821px) and (max-width:1180px){
   .col-8{grid-column:span 12}.col-4{grid-column:span 6}
   .side-col{grid-column:span 12;flex-direction:row}
+  .side-col .card{flex:1 1 0}
 }
 @media(max-width:820px){
   main.grid{padding:14px 13px 42px;gap:13px}

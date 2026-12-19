@@ -1,13 +1,13 @@
 # S2 硬件管家 在线更新源（多个用逗号分隔，按顺序回退，前面的 404/超时才走下一个）
 
-# 主源：Gitee 镜像仓库 update/ 目录（国内直连快；GitHub 侧一 push，Gitee 自动 Pull 同步过来）
-# 备源：GitHub Release（发版时把 latest.json 与包作为附件上传，URL 里的 latest 自动指向最新 release）
-UPDATE_URLS=https://gitee.com/hapsunnie/wocyber-s2-thermal/raw/main/update/latest.json,https://github.com/hapsunnie/wocyber-s2-thermal/releases/latest/download/latest.json
+# 主源：Gitee 镜像仓库 update-v2/ 目录（国内直连快；GitHub 侧一 push，Gitee 自动 Pull 同步过来）
+# 备源：GitHub Release（发版时把 latest.json 与包作为附件上传，附件名带 update-v2/ 前缀；URL 里的 latest 自动指向最新 release）
+UPDATE_URLS=https://gitee.com/hapsunnie/wocyber-s2-thermal/raw/main/update-v2/latest.json,https://github.com/hapsunnie/wocyber-s2-thermal/releases/latest/download/update-v2/latest.json
 
 # 只留一条也可以，例如纯 Gitee：
-# UPDATE_URLS=https://gitee.com/hapsunnie/wocyber-s2-thermal/raw/main/update/latest.json
+# UPDATE_URLS=https://gitee.com/hapsunnie/wocyber-s2-thermal/raw/main/update-v2/latest.json
 # 或纯 GitHub：
-# UPDATE_URLS=https://github.com/hapsunnie/wocyber-s2-thermal/releases/latest/download/latest.json
+# UPDATE_URLS=https://github.com/hapsunnie/wocyber-s2-thermal/releases/latest/download/update-v2/latest.json
 
 UPDATE_TIMEOUT=4
 AUTO_CHECK=1

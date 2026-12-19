@@ -10,7 +10,7 @@ S2 硬件管家 —— 在线更新执行器（s2update_apply-1.2.2）
   system 系统层（基础包 s2-base-pkg，承载 dtb / fnEnv fdtfile）：download → sha256
                  → 包体自验(--check) → 装前自检(--status) → 非交互安装(--apply)
                  → 装后自检(--status)；失败用参考库里上一版安装器 --apply 还原
-  heal   自愈包（S2自愈-*.run，模式收敛引擎）：download → sha256 → 包体自验(--check)
+  heal   自愈包（s2-heal-*.run，模式收敛引擎）：download → sha256 → 包体自验(--check)
                  → 备份自愈落点 → --mode=<当前档位> 收敛（清单可指定 mode）
                  → --status 挡回校验；失败用落点备份还原并回到原档位
 
