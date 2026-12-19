@@ -3,10 +3,10 @@
   "app": "s2hwctl",
   "version": "2.0.7.2",
   "min_from": "2.0.7",
-  "published": "2026-12-20 06:35",
+  "published": "2026-12-20 06:37",
   "notes": "升级重启改由应用中心统一接管启停，升级后应用在应用中心的运行状态与桌面入口保持同步；卡片内可查看各版本更新说明。",
-  "size": 256782,
-  "sha256": "e488fc89e443ddae361eafa9615f95677799c26c4d767b5d727fa0ea131ae571",
+  "size": 256783,
+  "sha256": "80060cff10f6d77eac34b78f842a8f10a6147603bc27c546dd5f5d9e0cd5054c",
   "url": "s2hw-update-2.0.7.2.tar.gz",
   "mirrors": [],
   "files": 40,
@@ -30,5 +30,5 @@
     "reboot": false
   },
   "sig_alg": "ed25519",
-  "sig": "ZWKz08c01qIrEQiPF37v8DlYE3QG2UqrYnIsGPhdC+zhzhHOoD98J8cUM3wN/Q+2ggxdZROr4YyoOFiYjRYEBQ=="
+  "sig": "7woq1aabq2WCE2y/o9oW06EWJULmwYaatRQCMcmtYhG6ypnHjCqoLriQPoB3xwh7HsCK0oveZaWIwMpoM9ChBw=="
 }

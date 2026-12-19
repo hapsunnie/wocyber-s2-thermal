@@ -589,10 +589,10 @@ class Runner:
         return r.returncode == 0
 
     def _kill_residual(self):
-        """兜底清残留进程、释放端口。
+        """先清掉旧进程、释放端口。
 
-        中心 stop 未必把进程杀干净；旧实例残留占着端口会让随后的 start 探活失败。
-        口径与 cmd/main stop 一致：TERM → 等待 10 秒 → KILL；按 PID 文件定位。
+        旧实例残留占着端口会让随后的中心 start 探活失败；口径与 cmd/main stop 一致：
+        TERM → 等待 10 秒 → KILL；按 PID 文件定位，只清登记 PID，不牵连进程组。
         """
         pid_file = os.path.join(self.var, "app.pid")
         if not os.path.isfile(pid_file):
@@ -638,12 +638,12 @@ class Runner:
                      % (self.app_name(), self.app_name()), timeout=120)
 
     def restart(self):
-        # 优先走应用中心 CLI 正式启停（中心 fork 并登记跟踪）；
-        # CLI 缺失或启动失败时退回 cmd/main。中间兜底清残留、释放端口，
-        # 避免旧实例占端口导致中心 start 探活失败。
+        # 顺序：先彻底清掉旧进程、释放端口（旧实例占着端口会让中心 start 探活失败），
+        # 再交应用中心 CLI 正式登记停止 / 拉起（中心 fork 并跟踪，探活通过后翻 running）。
+        # CLI 缺失或启动失败时退回 cmd/main 启停。
         if self._cli_available():
-            self._cli_stop()
             self._kill_residual()
+            self._cli_stop()
             if not self._cli_start():
                 self.log("中心 CLI start 未成功，退回 cmd/main 启停")
                 self._cmd_restart()
