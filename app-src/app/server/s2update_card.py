@@ -199,14 +199,12 @@ def _view(force=False):
                     (info.get("heal") or {}).get("available")),
     }
     for k, src in (("system", info.get("system") or {}), ("heal", info.get("heal") or {})):
-        if src.get("msg"):
-            remote[k]["note"] = src["msg"]
+        remote[k]["note"] = src.get("notes") or src.get("msg") or ""
         if src.get("too_old"):
             remote[k]["too_old"] = True
         if src.get("mode"):
             remote[k]["mode"] = src["mode"]
-    if info.get("msg"):
-        remote["app"]["note"] = info["msg"]
+    remote["app"]["note"] = info.get("notes") or info.get("msg") or ""
     if info.get("too_old"):
         remote["app"]["too_old"] = True
     checked = info.get("checked") or 0

@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "app": "s2hwctl",
-  "version": "2.0.7.1",
+  "version": "2.0.7.2",
   "min_from": "2.0.7",
-  "published": "2026-12-20 05:35",
-  "notes": "接入 2.0.7 起的在线升级分级通道；应用本体随就地覆盖更新，基础包与自愈包沿用当前版本。",
-  "size": 256048,
-  "sha256": "df16fbd3c17c15d953bb39b6473d4cf8a4fb7b7eba605cc0e7d37707fb06169c",
-  "url": "s2hw-update-2.0.7.1.tar.gz",
+  "published": "2026-12-20 06:35",
+  "notes": "升级重启改由应用中心统一接管启停，升级后应用在应用中心的运行状态与桌面入口保持同步；卡片内可查看各版本更新说明。",
+  "size": 256782,
+  "sha256": "e488fc89e443ddae361eafa9615f95677799c26c4d767b5d727fa0ea131ae571",
+  "url": "s2hw-update-2.0.7.2.tar.gz",
   "mirrors": [],
   "files": 40,
   "system": {
@@ -30,5 +30,5 @@
     "reboot": false
   },
   "sig_alg": "ed25519",
-  "sig": "2OSRuPSnuiDjQw/pKIuyWhyADBuOozDom/f1rJqNoecBTO0Wp45V/7aEHqOIhQusVAmxXjkrQzb4PDnO5fbbCQ=="
+  "sig": "ZWKz08c01qIrEQiPF37v8DlYE3QG2UqrYnIsGPhdC+zhzhHOoD98J8cUM3wN/Q+2ggxdZROr4YyoOFiYjRYEBQ=="
 }

@@ -25,6 +25,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tarfile
@@ -570,14 +571,84 @@ class Runner:
                 return p
         return ""
 
-    def restart(self):
+    def app_name(self):
+        return self.job.get("app_name") or "s2hwctl"
+
+    def _cli_available(self):
+        return os.path.isfile(APP_CENTER_CLI)
+
+    def _cli_stop(self):
+        """交应用中心正式停止：由中心注销并登记状态，避免被外力杀进程误判为崩溃、
+        状态停在 start 不回 running。返回中心 CLI 是否成功。"""
+        r = self.run('"%s" stop %s' % (APP_CENTER_CLI, self.app_name()), timeout=120)
+        return r.returncode == 0
+
+    def _cli_start(self):
+        """交应用中心重新拉起：中心 fork 并登记跟踪，StartCheck 探活通过后翻 running。"""
+        r = self.run('"%s" start %s' % (APP_CENTER_CLI, self.app_name()), timeout=120)
+        return r.returncode == 0
+
+    def _kill_residual(self):
+        """兜底清残留进程、释放端口。
+
+        中心 stop 未必把进程杀干净；旧实例残留占着端口会让随后的 start 探活失败。
+        口径与 cmd/main stop 一致：TERM → 等待 10 秒 → KILL；按 PID 文件定位。
+        """
+        pid_file = os.path.join(self.var, "app.pid")
+        if not os.path.isfile(pid_file):
+            return
+        try:
+            pid = int(open(pid_file, encoding="utf-8").read().strip())
+        except Exception:
+            return
+        if pid <= 0:
+            return
+        try:
+            os.kill(pid, 0)
+        except Exception:
+            return  # 已退出
+        try:
+            os.kill(pid, signal.SIGTERM)
+        except Exception:
+            pass
+        for _ in range(10):
+            time.sleep(1)
+            try:
+                os.kill(pid, 0)
+            except Exception:
+                return
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except Exception:
+            pass
+        try:
+            os.remove(pid_file)
+        except OSError:
+            pass
+
+    def _cmd_restart(self):
+        """CLI 不可用时的兜底：直接走应用自己的 cmd/main 启停。"""
         cmd = self.app_cmd()
         if cmd:
             self.run("bash %s stop >/dev/null 2>&1; sleep 1; bash %s start >/dev/null 2>&1"
                      % (cmd, cmd), timeout=120)
         else:
-            self.run("appcenter-cli stop s2hwctl >/dev/null 2>&1; sleep 1; "
-                     "appcenter-cli start s2hwctl >/dev/null 2>&1", timeout=120)
+            self.run("appcenter-cli stop %s >/dev/null 2>&1; sleep 1; "
+                     "appcenter-cli start %s >/dev/null 2>&1"
+                     % (self.app_name(), self.app_name()), timeout=120)
+
+    def restart(self):
+        # 优先走应用中心 CLI 正式启停（中心 fork 并登记跟踪）；
+        # CLI 缺失或启动失败时退回 cmd/main。中间兜底清残留、释放端口，
+        # 避免旧实例占端口导致中心 start 探活失败。
+        if self._cli_available():
+            self._cli_stop()
+            self._kill_residual()
+            if not self._cli_start():
+                self.log("中心 CLI start 未成功，退回 cmd/main 启停")
+                self._cmd_restart()
+        else:
+            self._cmd_restart()
 
     def port(self):
         try:
