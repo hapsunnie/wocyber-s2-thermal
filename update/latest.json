@@ -1,17 +1,17 @@
 {
   "schema": 1,
   "app": "s2hwctl",
-  "version": "2.0.8",
+  "version": "2.0.9",
   "min_from": "2.0.5",
-  "published": "2026-12-19 13:44",
-  "notes": "在线升级成功后给应用中心清单盖章：version、display_name 尾部版本、changelog 首条同步为当前版本，checksum 与简介正文不动；卡片同时显示「应用中心版本 · 功能版本」。按既定口径不写回退逻辑，需要退回旧版时卸载后重装旧 fpk。升级同时同步应用中心回调 install_callback / uninstall_callback，卸载可完整清除 update timer、两个 unit 与更新卡片，重装后按原选择接回每日检查。",
-  "size": 247460,
-  "sha256": "212a787ccdd800b888db3aa475d3d8d179c0125749ec02a67082fa3a7221a8bc",
-  "url": "s2hw-update-2.0.8.tar.gz",
+  "published": "2026-12-19 14:34",
+  "notes": "收尾动作改由随包发布的 server/s2post.py 执行：升级完由新代码同步应用中心回调、给应用中心清单盖章、对齐随包卡片。这样从任何老版本跳过来，回调与版本号都不会再漏做。卡片同时区分「有更新」与「未安装 · 可安装」：机器上还是早期只有 DTB 的基础包、或纯净镜像根本没有自愈时，按钮显示「安装」，并把目标档位写明。基础包装前记一份只读快照（fnEnv 的 fdtfile 与 /boot 下 dtb）。",
+  "size": 249760,
+  "sha256": "b19eec86631ae856b1c4883a47c16b2d297528d1484a8dcc041ac2c14fb1dc15",
+  "url": "s2hw-update-2.0.9.tar.gz",
   "mirrors": [
-    "https://github.com/hapsunnie/wocyber-s2-thermal/releases/latest/download/s2hw-update-2.0.8.tar.gz"
+    "https://github.com/hapsunnie/wocyber-s2-thermal/releases/latest/download/s2hw-update-2.0.9.tar.gz"
   ],
-  "files": 39,
+  "files": 40,
   "sig_alg": "ed25519",
-  "sig": "0DBfMaFddJzxXUoiTCCiVyEmbXLUoHEwCWvn14QT3ka4DabUClbP/4L2vZ4njCzckGW/pG5N23AhBnJRNP8hCA=="
+  "sig": "H2PrnwXwjQAssOCQXY9soE+s4HCxy3WFKm2KaPxPRIi4B4KUw0mQJahkFQ/VvzvavYO2wzzc2AELSsZGKTcnCg=="
 }
