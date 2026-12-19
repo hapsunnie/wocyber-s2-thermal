@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>在线更新卡片 · 安装与使用说明</title>
+<style>
+  :root{--bg:#0f1216;--card:#161b21;--line:#242c36;--tx:#e6ebf1;--dim:#96a2b0;--blue:#4d8dff;--green:#39c07a;--red:#ff7b7b;--amber:#f0b44c}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1040px;margin:0 auto;padding:40px 24px 80px}
+  h1{font-size:25px;margin:0 0 6px;letter-spacing:.4px}
+  .sub{color:var(--dim);font-size:13px;margin-bottom:26px}
+  h2{font-size:19px;margin:36px 0 12px;padding-left:10px;border-left:3px solid var(--blue)}
+  h3{font-size:15px;margin:22px 0 8px;color:#cfe0ff}
+  p{margin:10px 0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:14px 0}
+  .lead{border-color:#2b4a7a;background:linear-gradient(180deg,#16202e,#141a21)}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.5px}
+  th,td{border:1px solid var(--line);padding:9px 11px;text-align:left;vertical-align:top}
+  th{background:#11161c;color:#c8d6e6;font-weight:600}
+  code{background:#0b0f13;border:1px solid #222a33;padding:1px 6px;border-radius:5px;font:13px/1.4 ui-monospace,Consolas,monospace;color:#9fd0ff}
+  pre{background:#0b0f13;border:1px solid #222a33;border-radius:10px;padding:14px 16px;overflow:auto;font:13px/1.6 ui-monospace,Consolas,monospace;color:#c9e3ff}
+  ul,ol{margin:8px 0 8px 22px;padding:0}
+  li{margin:5px 0}
+  .tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:20px;margin-right:6px}
+  .t-ok{background:rgba(57,192,122,.14);color:var(--green);border:1px solid rgba(57,192,122,.35)}
+  .t-no{background:rgba(240,180,76,.12);color:var(--amber);border:1px solid rgba(240,180,76,.35)}
+  .flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
+  .step{background:#12171d;border:1px solid var(--line);border-radius:9px;padding:9px 12px;font-size:13px}
+  .arrow{color:#4a5a6b}
+  .dim{color:var(--dim)}
+  .warn{border-left:3px solid var(--amber);background:rgba(240,180,76,.06);padding:12px 16px;border-radius:0 8px 8px 0;margin:12px 0}
+  .danger{border-left:3px solid var(--red);background:rgba(255,123,123,.06);padding:12px 16px;border-radius:0 8px 8px 0;margin:12px 0}
+  .ok{border-left:3px solid var(--green);background:rgba(57,192,122,.06);padding:12px 16px;border-radius:0 8px 8px 0;margin:12px 0}
+  figure{margin:16px 0 22px}
+  figure img{max-width:100%;border:1px solid var(--line);border-radius:10px;display:block}
+  figcaption{color:var(--dim);font-size:12.5px;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>在线更新卡片 · 安装与使用说明</h1>
+<div class="sub">适用对象：尚未内置「在线升级」入口的 S2 硬件管家（卡片位里没有「在线升级」这一段）</div>
+
+<div class="card lead">
+  <p><b>一句话：</b>装一次补丁包，卡片位上就会出现「在线升级」卡片。之后基础包、自愈包、硬件管家本体这三件事，
+  都能在同一张卡里看到版本、看到有没有新版、点一下就升级——不用再翻网盘、不用再手工传文件。</p>
+</div>
+
+<h2>一、安装</h2>
+
+<p>拿到补丁包 <code>s2update-install-&lt;版本&gt;.run</code>（版本号见文件名），任选一种方式执行：</p>
+
+<ol>
+  <li><b>控制台里装</b>：打开 S2 硬件管家 →「脚本修复」→ 把 <code>.run</code> 拖进虚线框上传 → 在清单里点运行。</li>
+  <li><b>命令行装</b>：<code>sudo bash s2update-install-&lt;版本&gt;.run</code></li>
+</ol>
+
+<div class="ok">
+  <b>安装过程不询问 y/N</b>，进去就开始装，末尾自动重启一次应用（几秒）。
+  只想看会改哪些文件：加 <code>--dry-run</code>。
+</div>
+
+<p>安装器做四件事，别的一概不碰：</p>
+<ul>
+  <li>把更新模块的几个后端文件放进应用代码目录；</li>
+  <li>宿主前端缺「槽」时，<b>增量插入</b>一段卡片锚点（只加一段，不重写页面）；前端组件过旧时整份换成配套版本（有备份，可回滚）；</li>
+  <li>把卡片铺到 <code>/usr/local/share/s2-cards/update/</code>；</li>
+  <li>把「每日自动检查」<b>默认开启</b>，并在后台立刻查一次。</li>
+</ul>
+
+<p>装完刷新面板就能看到「在线升级」卡片，三块状态栏直接展开，不需要先点「启用」。</p>
+
+<figure>
+  <img src="img/script-area.png" alt="脚本修复窗口里的上传区与脚本清单">
+  <figcaption>补丁包放到「脚本修复」窗口里，清单里点它运行即可；不需要另开终端。</figcaption>
+</figure>
+
+<h2>二、卡片怎么用</h2>
+
+<figure>
+  <img src="img/card-overview.png" alt="在线升级卡片总览：三块状态栏">
+  <figcaption>卡片从上到下：启用状态与检查时间 → 三个按钮 → 三块更新范围（硬件管家 / 基础包 / 自愈包）。</figcaption>
+</figure>
+
+<h3>1. 顶部三个按钮</h3>
+<table>
+  <tr><th>按钮</th><th>作用</th><th>边界</th></tr>
+  <tr><td>启用自动检查</td><td>让系统每天查一次更新源，开机 5 分钟后也查一次</td><td>只管「要不要自动查」；不驻留也不会自动装任何东西</td></tr>
+  <tr><td>停用</td><td>关掉那个每日检查的驻留任务</td><td>已装版本、卡片、下载缓存都不受影响；手动「立即检查」照样能用</td></tr>
+  <tr><td>立即检查</td><td>马上联网查一次，随时可点</td><td>一次性动作，不改变「自动检查」的开关状态</td></tr>
+</table>
+
+<h3>2. 三块状态栏（三个升级范围）</h3>
+<p>每块显示「当前版本 / 最新版本 / 包大小」和一个状态词，按钮按状态变化：</p>
+<table>
+  <tr><th>状态词</th><th>含义</th><th>按钮</th></tr>
+  <tr><td><span class="tag t-ok">无更新</span></td><td>已是最新</td><td>已是最新（灰）</td></tr>
+  <tr><td><span class="tag t-no">有更新</span> / <span class="tag t-no">可安装</span></td><td>源上有更新版本；「可安装」表示这台机器还没装过这一项</td><td>更新 / 安装</td></tr>
+  <tr><td><span class="tag t-no">需完整包</span></td><td>源上的包不适用于在线安装（跨代过大），只能手工装完整包</td><td>需完整包（灰）</td></tr>
+  <tr><td>检查中</td><td>正在联网取清单</td><td>检查中（灰）</td></tr>
+  <tr><td><span class="tag t-no">检查失败</span></td><td>网络不通、源不可达或清单校验不过</td><td>重试</td></tr>
+  <tr><td>未检查</td><td>刚装好、还没查过</td><td>检查</td></tr>
+</table>
+
+<h3>3. 三个范围分别是什么</h3>
+<table>
+  <tr><th style="width:14%">范围</th><th style="width:30%">是什么</th><th style="width:28%">升级会做什么</th><th>边界（绝不做）</th></tr>
+  <tr>
+    <td><b>硬件管家</b><br><span class="dim">应用本体</span></td>
+    <td>你现在看到的这个控制台应用：页面、卡片、后端、守护进程</td>
+    <td>下载整包 fpk，<b>交给应用中心按正规流程安装</b>（停旧 → 装新 → 启动）。应用会重启 3~5 秒</td>
+    <td>不就地覆盖代码、不改应用中心的数据库；不碰系统分区、不碰 DTB</td>
+  </tr>
+  <tr>
+    <td><b>基础包</b><br><span class="dim">含 DTB 与温控</span></td>
+    <td>系统层：设备树、启动参数指针、硬盘温度与风扇的基础支撑等硬件抽象</td>
+    <td>下载包体 → 校验 → 由包体自己逐文件安装，<b>自带逐文件备份</b>（<code>/var/lib/s2-ref/backup/&lt;时间&gt;/</code>）</td>
+    <td>只写 eMMC 系统分区（<code>/</code> 与 <code>/boot</code>）；不碰 <code>/vol1</code> 数据盘；不含自愈能力</td>
+  </tr>
+  <tr>
+    <td><b>自愈包</b><br><span class="dim">收敛引擎</span></td>
+    <td>系统自愈引擎：把被改动的系统项收敛回基线，三档强度（开机一次 / 再加关机前 / 再加运行期监视与巡检）</td>
+    <td>下载 <code>.run</code> → 校验 → 包体自验 → 只替换引擎脚本与对应单元，<b>替换前整体打包备份</b></td>
+    <td>只写引擎脚本与它自己的单元；只动 eMMC 系统分区；不碰 <code>/vol1</code>、不碰应用目录、不改你已有的自愈档位</td>
+  </tr>
+</table>
+
+<div class="warn">
+  <b>三个范围彼此独立。</b>你点「基础包」的更新，就只动基础包；不会顺带把自愈包或应用一起换掉。
+  反过来，源上某一项没有新版本，也不会影响另外两项。
+</div>
+
+<h2>三、安全与回滚</h2>
+
+<table>
+  <tr><th>范围</th><th>校验</th><th>失败怎么办</th><th>手工回滚</th></tr>
+  <tr><td>硬件管家</td><td>整包 sha256；应用中心自己还会校验包结构</td><td>应用中心装失败会保留原应用不动</td><td>在应用中心重装上一版 fpk</td></tr>
+  <tr><td>基础包</td><td>sha256 + <b>必须来自签名清单</b>，且包类型在白名单内</td><td>解包/校验不过就不执行安装</td><td>用 <code>/var/lib/s2-ref/backup/</code> 里那一份还原</td></tr>
+  <tr><td>自愈包</td><td>sha256 + <b>必须来自签名清单</b> + 包体自验</td><td>自验不过不替换，旧引擎继续用</td><td>用替换前的整体备份还原</td></tr>
+</table>
+
+<div class="danger">
+  <b>断电提醒</b>：基础包与自愈包的安装过程会写系统分区，<b>不要断电、不要强制关机</b>。
+  硬件管家本体升级随时可以做，它只是应用层的装卸。
+</div>
+
+<h2>四、卸载与数据</h2>
+<p>应用中心卸载时会问「保留数据 / 删除数据」，两者结果不同，属设计如此：</p>
+<ul>
+  <li><b>保留数据</b>：脚本区的脚本、卡片布局、每日检查开关状态都留着，重装后接着用。</li>
+  <li><b>删除数据</b>：脚本区、状态、卡片全部清空，重装等同全新安装（随包卡片直接激活）。</li>
+</ul>
+<p class="dim">卡片本体在任何卸载模式下都会清掉；它与「保留数据」里的脚本区不是一回事。</p>
+
+<h2>五、常见问题</h2>
+
+<table>
+  <tr><th>现象</th><th>原因与处理</th></tr>
+  <tr><td>装完卡片还是看不到</td><td>宿主前端是更早的版本、连卡片锚点都没有。本安装器会自动补锚点；仍不出现就看 <code>/var/apps/s2hwctl/var/server.log</code>，确认安装器有没有报“补槽失败”。</td></tr>
+  <tr><td>点「启用」转圈后失败</td><td>老版本启用时要现场联网查一次，被卡片的 20 秒上限截断。新版改成先启用、检查甩后台，秒回；装最新安装器即可。</td></tr>
+  <tr><td>停用后三块状态栏不见</td><td>旧卡片逻辑把状态栏一起折叠了。新版任何时候都显示，停用只是不再每日自动查。</td></tr>
+  <tr><td>升级卡在某一步</td><td>看 <code>/var/apps/s2hwctl/var/update/apply.log</code>；卡片底部也会写上次失败的原因。</td></tr>
+  <tr><td>源上什么都没有</td><td>卡片会写「未发现新版本」，这是正常结果，不是故障。来源地址在 <code>/var/apps/s2hwctl/etc/update.conf</code>。</td></tr>
+</table>
+
+<h2>六、安装器的边界</h2>
+<ul>
+  <li>只写四处：应用代码目录、卡片位、状态与备份目录、前端缺槽时的两个静态文件（都有备份）。</li>
+  <li>不碰 <code>/vol1</code> 数据盘、不碰 eMMC 引导区、不碰自愈落点、不碰 DTB。</li>
+  <li>不改应用中心的版本记录——版本号永远由应用中心在真正安装时写。</li>
+  <li>一键撤回：<code>sudo bash s2update-install-&lt;版本&gt;.run --restore &lt;备份目录&gt;</code>，备份目录在 <code>/vol1/@appdata/.../update/install-&lt;时间&gt;/</code>。</li>
+</ul>
+
+<p class="dim" style="margin-top:34px">S2 硬件管家 · 在线更新组件说明</p>
+
+</div>
+</body>
+</html>

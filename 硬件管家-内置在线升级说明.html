@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>硬件管家 2.0.5 起 · 内置在线升级说明</title>
+<style>
+  :root{--bg:#0f1216;--card:#161b21;--line:#242c36;--tx:#e6ebf1;--dim:#96a2b0;--blue:#4d8dff;--green:#39c07a;--red:#ff7b7b;--amber:#f0b44c}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1040px;margin:0 auto;padding:40px 24px 80px}
+  h1{font-size:25px;margin:0 0 6px;letter-spacing:.4px}
+  .sub{color:var(--dim);font-size:13px;margin-bottom:26px}
+  h2{font-size:19px;margin:36px 0 12px;padding-left:10px;border-left:3px solid var(--blue)}
+  h3{font-size:15px;margin:22px 0 8px;color:#cfe0ff}
+  p{margin:10px 0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:14px 0}
+  .lead{border-color:#2b4a7a;background:linear-gradient(180deg,#16202e,#141a21)}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.5px}
+  th,td{border:1px solid var(--line);padding:9px 11px;text-align:left;vertical-align:top}
+  th{background:#11161c;color:#c8d6e6;font-weight:600}
+  code{background:#0b0f13;border:1px solid #222a33;padding:1px 6px;border-radius:5px;font:13px/1.4 ui-monospace,Consolas,monospace;color:#9fd0ff}
+  ul,ol{margin:8px 0 8px 22px;padding:0}
+  li{margin:5px 0}
+  .tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:20px;margin-right:6px}
+  .t-ok{background:rgba(57,192,122,.14);color:var(--green);border:1px solid rgba(57,192,122,.35)}
+  .t-no{background:rgba(240,180,76,.12);color:var(--amber);border:1px solid rgba(240,180,76,.35)}
+  .flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
+  .step{background:#12171d;border:1px solid var(--line);border-radius:9px;padding:9px 12px;font-size:13px}
+  .arrow{color:#4a5a6b}
+  .dim{color:var(--dim)}
+  .warn{border-left:3px solid var(--amber);background:rgba(240,180,76,.06);padding:12px 16px;border-radius:0 8px 8px 0;margin:12px 0}
+  .danger{border-left:3px solid var(--red);background:rgba(255,123,123,.06);padding:12px 16px;border-radius:0 8px 8px 0;margin:12px 0}
+  .ok{border-left:3px solid var(--green);background:rgba(57,192,122,.06);padding:12px 16px;border-radius:0 8px 8px 0;margin:12px 0}
+  figure{margin:16px 0 22px}
+  figure img{max-width:100%;border:1px solid var(--line);border-radius:10px;display:block}
+  figcaption{color:var(--dim);font-size:12.5px;margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>硬件管家 · 内置在线升级说明</h1>
+<div class="sub">适用：2.0.5 及之后的应用版本（更早的版本需要装一次在线升级卡片补丁）</div>
+
+<div class="card lead">
+  <p><b>一句话：</b>从 2.0.5 起，在线升级是应用自带的能力——装好就有一张「在线升级」卡片、装完即启用每日检查，
+  不需要再单独装任何补丁。检查、下载、校验、安装全在卡片里走完，用户只需要在需要升级的那一块点一下。</p>
+</div>
+
+<figure>
+  <img src="img/card-overview.png" alt="在线升级卡片：三块更新范围">
+  <figcaption>卡片永远展示三块：硬件管家、基础包（含 DTB）、自愈包。每块独立显示当前与最新版本。</figcaption>
+</figure>
+
+<h2>一、三个升级范围，各自管什么</h2>
+
+<div class="ok">
+  <b>先把边界说清楚：这是三件互相独立的事。</b>三块各有自己的版本线、自己的安装通道、自己的回滚手段。
+  点哪一块就只动哪一块，不会顺带把另外两块也换掉；源上某一块没有新版本，也不影响另外两块。
+</div>
+
+<table>
+  <tr>
+    <th style="width:13%">范围</th>
+    <th style="width:22%">承担什么</th>
+    <th style="width:22%">怎么升</th>
+    <th style="width:21%">动的范围</th>
+    <th>绝不碰</th>
+  </tr>
+  <tr>
+    <td><b>硬件管家</b><br><span class="dim">应用本体</span></td>
+    <td>控制台本身：页面、卡片框架、后端接口、灯/风扇/温度的执行守护</td>
+    <td>下载整包 fpk，<b>交给应用中心按正规流程安装</b>（停旧 → 装新 → 启动）</td>
+    <td>应用自己的目录与它的服务单元</td>
+    <td>系统分区、DTB、自愈落点、<code>/vol1</code> 数据盘；也不改应用中心的数据库</td>
+  </tr>
+  <tr>
+    <td><b>基础包</b><br><span class="dim">含 DTB 与温控</span></td>
+    <td>系统层的硬件抽象与随系统一起生效的配置：设备树、启动参数指针、硬盘温度通道等</td>
+    <td>下载包体 → 校验 → 包体自己逐文件安装，<b>自带逐文件备份</b></td>
+    <td>eMMC 系统分区（<code>/</code> 与 <code>/boot</code>）</td>
+    <td><code>/vol1</code> 数据盘；不含自愈引擎（那是第三块的事）</td>
+  </tr>
+  <tr>
+    <td><b>自愈包</b><br><span class="dim">收敛引擎</span></td>
+    <td>把被改动的系统项收敛回基线。三档强度：开机一次 / 再加关机前 / 再加运行期监视与巡检</td>
+    <td>下载 <code>.run</code> → 校验 → 包体自验 → 换引擎脚本与它自己的单元，<b>替换前整体打包备份</b></td>
+    <td>引擎脚本 + 它自己的 systemd 单元</td>
+    <td><code>/vol1</code>、应用目录、基础包内容；也不改你已选的档位</td>
+  </tr>
+</table>
+
+<h3>三个范围为什么必须分开</h3>
+<ul>
+  <li><b>节奏不同。</b>应用层改一次界面就要发版；系统层（基础包/自愈包）只在硬件抽象或收敛策略变化时才动，几个月一次。</li>
+  <li><b>风险不同。</b>应用层装失败，最多是这个应用暂时不可用，重装即可；系统层写的是引导相关文件，装坏会影响开机，所以必须有签名门槛与逐文件备份。</li>
+  <li><b>回滚方式不同。</b>应用层回滚 = 在应用中心重装上一版；系统层回滚 = 用包体自己的备份目录还原。</li>
+</ul>
+
+<h2>二、一次升级都发生什么</h2>
+
+<div class="flow">
+  <span class="step">检查源上清单</span><span class="arrow">→</span>
+  <span class="step">验签 + 比版本</span><span class="arrow">→</span>
+  <span class="step">下载包体</span><span class="arrow">→</span>
+  <span class="step">核对 SHA-256</span><span class="arrow">→</span>
+  <span class="step">按范围安装</span><span class="arrow">→</span>
+  <span class="step">写回结果</span>
+</div>
+
+<ol>
+  <li><b>检查</b>：读取版本清单，核对清单签名（ed25519），再和本机已装版本比。</li>
+  <li><b>下载与校验</b>：包体下载完成先对 SHA-256，对不上直接丢弃，不进入安装。</li>
+  <li><b>按范围安装</b>：
+    <ul>
+      <li>硬件管家：包体交给应用中心安装，应用会短暂重启（几秒），期间页面会掉一下是正常的。</li>
+      <li>基础包 / 自愈包：由包体自己在系统分区里逐文件落地，安装前先备份。</li>
+    </ul>
+  </li>
+  <li><b>写回结果</b>：卡片底部显示进度与结果；失败会写明原因并指向日志。</li>
+</ol>
+
+<figure>
+  <img src="img/confirm.png" alt="点更新后的确认对话框">
+  <figcaption>点「更新」会先确认一次，并提示这次升级会不会重启应用、哪些范围不能断电。</figcaption>
+</figure>
+
+<figure>
+  <img src="img/card-updating.png" alt="升级进行中：已交给应用中心安装 56%">
+  <figcaption>应用层升级进行中：进度条走完前会显示「已交给应用中心安装」及百分比，装完应用自动回来。</figcaption>
+</figure>
+
+<h2>三、边界与安全</h2>
+
+<table>
+  <tr><th style="width:13%">维度</th><th>口径</th></tr>
+  <tr>
+    <td>签名门槛</td>
+    <td>系统层载荷（基础包、自愈包）<b>必须来自签名清单</b>，且包类型在白名单内；应用层清单未签名时也只允许走应用层。</td>
+  </tr>
+  <tr>
+    <td>跨代过大</td>
+    <td>源上的包与本机差距过大、不支持在线安装时，卡片会显示「需完整包」，不硬装——这种情况按手工方式装完整包。</td>
+  </tr>
+  <tr>
+    <td>静默安装</td>
+    <td><b>不做。</b>安装永远由用户点「更新 / 安装」触发；「启用自动检查」只负责每天查一次，不会替你装。</td>
+  </tr>
+  <tr>
+    <td>覆盖文件 / 改数据库</td>
+    <td><b>不做。</b>应用层一律走应用中心，版本号、介绍、更新说明都由应用中心自己写。</td>
+  </tr>
+  <tr>
+    <td>自动回退</td>
+    <td>系统层靠包体自带的逐文件备份手工还原；应用层靠应用中心重装旧版。<b>不内置“一键回滚到上一版”按钮</b>——回退是明确的人为动作。</td>
+  </tr>
+  <tr>
+    <td>断电</td>
+    <td>基础包与自愈包安装期间不要断电、不要强制关机；应用层升级随时可做。</td>
+  </tr>
+  <tr>
+    <td>数据盘</td>
+    <td>三个范围都<b>不碰 <code>/vol1</code> 数据盘</b>，无论是升级包本身还是安装过程。</td>
+  </tr>
+</table>
+
+<h2>四、两条版本线，别混着看</h2>
+<p>卡片顶部会写两个版本：</p>
+<ul>
+  <li><b>应用中心版本</b>：应用中心里登记的那一版，只有在应用真正被安装后才更新。</li>
+  <li><b>功能版本</b>：当前正在跑的应用代码版本，用于确认升级是否已经生效。</li>
+</ul>
+<p class="dim">绝大多数时候两者一致；如果你手工把旧 fpk 装回去，应用中心版本会跟着回退，属于预期行为。</p>
+
+<h2>五、状态词与失败处理</h2>
+
+<table>
+  <tr><th style="width:22%">卡片显示</th><th>含义</th><th>该做什么</th></tr>
+  <tr><td><span class="tag t-ok">无更新</span></td><td>已是最新</td><td>不用动</td></tr>
+  <tr><td><span class="tag t-no">有更新</span></td><td>源上有更新版本</td><td>点「更新」</td></tr>
+  <tr><td><span class="tag t-no">可安装</span></td><td>这台机器还没装过这一项（例如从未装过自愈包）</td><td>点「安装」</td></tr>
+  <tr><td><span class="tag t-no">需完整包</span></td><td>不支持在线安装的跨代差距</td><td>按完整包方式手工安装</td></tr>
+  <tr><td>检查失败</td><td>网络不通、源不可达或清单签名/内容异常</td><td>点「重试」；持续失败查 <code>var/update/</code> 下的日志</td></tr>
+  <tr><td>源上无包</td><td>清单里没有这一段的载荷</td><td>正常，说明这条线暂时没有发布内容</td></tr>
+</table>
+
+<p>升级过程失败时，卡片底部会写「上次更新失败 + 原因」，完整过程在：</p>
+<ul>
+  <li>应用层：应用中心自己的安装日志</li>
+  <li>系统层：<code>/var/apps/s2hwctl/var/update/apply.log</code></li>
+</ul>
+
+<h2>六、卸载与数据处置</h2>
+<p>在应用中心卸载时会问「保留数据 / 删除数据」，结果不同，属设计如此：</p>
+<ul>
+  <li><b>保留数据</b>：脚本区脚本、卡片布局、自动检查开关都留着；重装后接着用。</li>
+  <li><b>删除数据</b>：脚本区、状态、卡片一并清空，重装等同全新安装。</li>
+</ul>
+<p class="dim">随包卡片（温控曲线卡、在线升级卡）在任何卸载模式下都会随应用一起移除，不会留下“幽灵卡”。</p>
+
+<p class="dim" style="margin-top:34px">S2 硬件管家 · 内置在线升级</p>
+
+</div>
+</body>
+</html>
