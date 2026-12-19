@@ -111,14 +111,18 @@ main.grid{
 }
 .col-4{grid-column:span 4}.col-6{grid-column:span 6}
 .col-8{grid-column:span 8}.col-12{grid-column:span 12}
-/* 右列竖排容器：内装多张窄卡纵向堆叠，间距沿用栅格 gap；
-   各卡 flex 均分整行高度，与左侧风扇卡等高、两卡上下撑满 */
+/* 右列容器：宽屏三列时两卡竖排均分整行高度；两列档（820–1180）容器跨整行、内部并排各半；
+   单列档（<820）回到竖排堆叠。间距沿用栅格 gap。 */
 .side-col{display:flex;flex-direction:column;gap:16px;min-width:0}
 .side-col .card{flex:1 1 0;min-height:0;min-width:0}
-@media(max-width:1180px){.col-8{grid-column:span 12}.col-4{grid-column:span 6}}
+@media(max-width:1180px){
+  .col-8{grid-column:span 12}.col-4{grid-column:span 6}
+  .side-col{grid-column:span 12;flex-direction:row}
+}
 @media(max-width:820px){
   main.grid{padding:14px 13px 42px;gap:13px}
   .col-4,.col-6,.col-8{grid-column:span 12}
+  .side-col{flex-direction:column}
 }
 
 /* ================= 卡片：玻璃 + 渐变描边 + 跟光 ================= */
@@ -171,10 +175,10 @@ main.grid{
 }
 .hd-tag.alert{color:var(--err);border-color:rgba(255,74,99,.3);background:rgba(255,74,99,.08)}
 
-/* 卡片统一折叠：**只给窄屏（≤1099px）用**，桌面 / 宽屏完全禁用——
+/* 卡片统一折叠：**只给窄屏（<1180px）用**，桌面 / 宽屏完全禁用——
    宽屏没有 ▸/▾ 箭头、标题栏不是手型、也永远不会出现 .collapsed（JS 切到宽屏会强制展开）。
    除总览卡(#card-status，另有双击收圆环)外的所有 .card 都参与。收起时只留 card-hd。 */
-@media (max-width:1099px){
+@media (max-width:1180px){
   .card:not(#card-status) .card-hd{cursor:pointer;user-select:none;-webkit-tap-highlight-color:transparent}
   .card:not(#card-status) .card-hd::after{
     content:"▾";margin-left:auto;font:11px/1 var(--mono);color:var(--dim);transition:transform .18s;
@@ -199,15 +203,15 @@ main.grid{
 .ov-right .pane{display:flex;flex-direction:column;flex:1;gap:10px}
 .ov-right .svc{margin-top:2px}
 
-/* SERVICE MATRIX：展开 / 收起只在窄屏（≤1099px）存在，与卡片统一折叠同一个断点、
+/* SERVICE MATRIX：展开 / 收起只在窄屏（<1180px）存在，与卡片统一折叠同一个断点、
    同一个状态 —— 整页一起收、一起展，服务清单不再单独分层开合。
-   宽屏（≥1100px）恒展开：没有 ▸/▾ 箭头、标题栏不是手型、点了也没反应。 */
+   宽屏（≥1180px）恒展开：没有 ▸/▾ 箭头、标题栏不是手型、点了也没反应。 */
 .svc-pane .svc-r{display:inline-flex;align-items:center;gap:7px;flex:0 0 auto}
 .svc-pane .svc-sum{font:9px/1 var(--mono);letter-spacing:.12em;color:var(--dim);white-space:nowrap}
 .svc-pane .svc-sum.bad{color:var(--err)}
 .svc-pane .svc-hd{margin-bottom:9px}
 .svc-pane .svc-ar{display:none}      /* 宽屏不留折叠入口，连箭头字符都不画 */
-@media (max-width:1099px){
+@media (max-width:1180px){
   .svc-hd{cursor:pointer;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
   .svc-pane.collapsed .svc-hd{margin-bottom:0}
   .svc-pane .svc-ar{display:inline;font:12px/1 var(--mono);color:var(--cy);font-style:normal}

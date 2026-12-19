@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "app": "s2hwctl",
-  "version": "2.0.6.1",
+  "version": "2.0.6.3",
   "min_from": "2.0.5",
-  "published": "2026-12-20 02:57",
-  "notes": "定时开关机与访问端口并入右侧竖排卡片，与风扇控制同行对齐；两卡均分整行高度，版面更整齐。",
-  "size": 255379,
-  "sha256": "73ac2e75d667f3519eceb9337514ee82380d03f95727c6a81a1a23cc447364e9",
-  "url": "s2hw-update-2.0.6.1.tar.gz",
+  "published": "2026-12-20 03:44",
+  "notes": "两列档布局：定时开关机与访问端口容器跨整行并排各半，卡片宽度与其他半行卡片对齐；单列档回到竖排堆叠。",
+  "size": 255424,
+  "sha256": "8128e828a3d430a48acca0593b540f82604cf4d39d9f36ea298f8692c78f6008",
+  "url": "s2hw-update-2.0.6.3.tar.gz",
   "mirrors": [],
   "files": 40,
   "system": {
@@ -30,5 +30,5 @@
     "reboot": false
   },
   "sig_alg": "ed25519",
-  "sig": "gUnDi4dMtF09ZkY0NCHGB7aYT3J71lsuguLMt0c1hVesDQsG8PuxbX56XyHRaSoZgFOxtKf3on/7WGANVrp6DQ=="
+  "sig": "XBhfIPHDL5Ai9Cd8ntCGOUHEYAQJ86sbuBersl8vI+ocrbumdm/oZVCJ5xfvDt7OZk2Mmw7/FZqFjvXsEevIDg=="
 }

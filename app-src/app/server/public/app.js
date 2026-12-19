@@ -1828,14 +1828,14 @@ function initOvwRing() {
 }
 
 /* ---------- 卡片折叠：整页一起收 / 一起展（只在窄屏） ----------
-   断点 1099px，与 style.css 一致。
+   断点 1180px，与 style.css 一致。
    宽屏：所有卡片 + SERVICE MATRIX 永远展开 —— 没有 ▸/▾ 箭头、标题栏不是手型、
          点了没反应（折叠交互在宽屏整个屏蔽）。
    窄屏：只有一个全局状态，点任意卡片标题栏或 SERVICE MATRIX 标题，全部一起收起 /
          全部一起展开；不再支持单张卡片各自收起（分层看着像"有的展有的收"）。
          状态只存一个布尔，默认收起。 */
 const S2Collapse = (function () {
-  const MQ = window.matchMedia('(max-width: 1099px)');
+  const MQ = window.matchMedia('(max-width: 1180px)');
   const KEY = 'S2_CARDS_COLLAPSED';
   let collapsed = true;
   try {
