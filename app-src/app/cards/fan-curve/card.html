@@ -1,0 +1,206 @@
+<style>
+.fv5{display:block}
+.fv5-hero{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap;margin:2px 0 2px}
+.fv5-num{font:600 28px/1 var(--mono);color:#cfe9ff;letter-spacing:.02em}
+.fv5-num em{font-style:normal;font-size:12px;color:var(--dim);margin-left:3px}
+.fv5-meta{font:10.5px/1.6 var(--mono);color:var(--sub);letter-spacing:.05em}
+.fv5-meta b{color:var(--cy);font-weight:600}
+/* 硬盘休眠/未知这两档是"状态"不是"读数"：压暗，别跟正常值抢注意力 */
+.fv5-meta b.mute{color:var(--dim);font-weight:500}
+.fv5-profiles{display:flex;align-items:center;gap:8px 20px;flex-wrap:wrap;margin:10px 0 8px;padding:9px 12px;
+  border-radius:9px;background:rgba(34,224,255,.05);border:1px solid rgba(120,170,220,.2)}
+.fv5-profiles .fp-radio{display:flex;align-items:center;gap:6px;font:600 13px/1 var(--mono);
+  color:var(--sub);cursor:pointer}
+.fv5-profiles .fp-radio input{accent-color:var(--cy);cursor:pointer}
+.fv5-profiles .fp-radio em{font-style:normal;font:10px/1 var(--mono);color:var(--dim);letter-spacing:.04em}
+.fv5-native-warn{margin:6px 0 2px;padding:8px 10px;border-radius:6px;
+  border:1px solid rgba(240,196,110,.34);background:rgba(240,196,110,.09);
+  font:11px/1.65 var(--mono);color:#e8d3a6;letter-spacing:.02em}
+.fv5-native-warn b{color:#ffd27a;font-weight:600}
+.fv5-chart{margin:4px 0 6px}
+.fv5-lbl{display:flex;justify-content:space-between;gap:10px;font:10px/1.5 var(--mono);
+  color:var(--sub);letter-spacing:.03em;margin:6px 0 3px}
+.fv5-bar{display:flex;height:40px;border-radius:6px;overflow:hidden;border:1px solid rgba(140,190,235,.22)}
+.fv5-seg{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:2px 0;text-align:center}
+.fv5-seg i{font-style:normal;font-size:10px;line-height:1.25;opacity:.82}
+.fv5-seg b{font:700 11px/1.3 var(--mono)}
+/* 三段条文字色跟随主题：深色卡面上用浅调（原色相），浅色卡面上必须换同色相深调，
+   否则 10px 小字压在近白底上对比度只有 ~1.4:1，看不清。
+   浅色档实测 5.8:1 / 6.5:1 / 6.4:1，均过 WCAG AA 的 4.5:1；色相不变，三段仍一眼可分。 */
+.fv5-seg.g1 i,.fv5-seg.g1 b{color:#9ef0c0}
+.fv5-seg.g2 i,.fv5-seg.g2 b{color:#ffc46b}
+.fv5-seg.g3 i,.fv5-seg.g3 b{color:#ff8a8a}
+html[data-theme="light"] .fv5-seg.g1 i,html[data-theme="light"] .fv5-seg.g1 b{color:#0f6b45}
+html[data-theme="light"] .fv5-seg.g2 i,html[data-theme="light"] .fv5-seg.g2 b{color:#7a4a00}
+html[data-theme="light"] .fv5-seg.g3 i,html[data-theme="light"] .fv5-seg.g3 b{color:#a32017}
+/* 两路彩条之间的风扇转速游标：独立 0–100% 线性轴，与彩条的温度区间宽度无关 */
+.fv5-cur{position:relative;height:32px;margin:1px 0 4px;padding:0 14px}
+.fv5-cur-track{position:relative;height:100%}
+.fv5-cur-rail{position:absolute;left:0;right:0;top:50%;height:3px;transform:translateY(-50%);border-radius:2px;
+  background:linear-gradient(90deg,rgba(34,224,255,.10),rgba(34,224,255,.38) 50%,rgba(34,224,255,.10))}
+.fv5-cur-rail:before,.fv5-cur-rail:after{content:'';position:absolute;top:-4px;width:1px;height:11px;background:rgba(140,190,235,.38)}
+.fv5-cur-rail:before{left:0}
+.fv5-cur-rail:after{right:0}
+.fv5-cur-mk{position:absolute;top:50%;left:0;transform:translate(-50%,-50%);display:inline-flex;align-items:center;
+  gap:3px;white-space:nowrap;transition:left .3s cubic-bezier(.4,0,.2,1),opacity .25s}
+.fv5-cur-mk.off{opacity:.5}
+.fv5-cur-ar{font:700 15px/1 var(--mono);letter-spacing:0}
+.fv5-cur-v{font:700 10.5px/1 var(--mono);padding:2px 5px;border-radius:4px;
+  background:rgba(10,20,32,.9);border:1px solid rgba(140,190,235,.3)}
+.fv5-cur-t{font:9.5px/1 var(--mono);color:var(--dim);letter-spacing:.06em}
+/* 锚点区入口：做成一张醒目标签卡，不再是一行灰字 */
+.fv5-curvecard{display:flex;align-items:center;gap:9px;width:100%;margin:10px 0 6px;padding:9px 12px;
+  border-radius:10px;cursor:pointer;text-align:left;box-shadow:none;
+  background:linear-gradient(90deg,rgba(34,224,255,.12),rgba(34,224,255,.035) 62%,rgba(34,224,255,0));
+  border:1px solid rgba(34,224,255,.36);border-left:3px solid rgba(34,224,255,.7)}
+.fv5-curvecard:hover{background:linear-gradient(90deg,rgba(34,224,255,.18),rgba(34,224,255,.06) 62%,transparent);
+  border-color:rgba(34,224,255,.62)}
+.fv5-curvecard:focus-visible{outline:2px solid rgba(34,224,255,.55);outline-offset:2px}
+.fv5-curvecard.open{border-color:rgba(34,224,255,.62)}
+.fv5-cv-ico{font:600 14px/1 var(--mono);color:var(--cy);flex:0 0 auto}
+/* 标题+胶囊一行、说明单独成行：窄屏下说明不会再被挤成竖排单字 */
+.fv5-cv-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.fv5-cv-hd{display:flex;align-items:center;gap:8px;min-width:0}
+.fv5-cv-t{font:600 12.5px/1.35 var(--mono);color:#dff3ff;letter-spacing:.04em;min-width:0;
+  overflow-wrap:anywhere;word-break:normal}
+.fv5-cv-s{font:10px/1.5 var(--mono);color:var(--sub);letter-spacing:.03em;overflow-wrap:anywhere}
+.fv5-cv-pill{flex:0 0 auto;margin-left:auto;font:600 10.5px/1 var(--mono);padding:4px 9px;border-radius:999px;white-space:nowrap;
+  color:var(--cy);background:rgba(34,224,255,.12);border:1px solid rgba(34,224,255,.45)}
+.fv5-curvecard.open .fv5-cv-pill{background:rgba(34,224,255,.2);border-color:rgba(34,224,255,.62)}
+.fv5-curvebody{margin:0 0 4px;padding:8px 12px 10px;border-radius:10px;
+  border:1px solid rgba(120,170,220,.24);background:rgba(255,255,255,.022)}
+/* 底部「说明」：做成普通的「详情 +」小行，不抢版面；点开看细节，离焦自动收 */
+.fv5-note{margin:9px 0 0}
+.fv5-note-hd{display:inline-flex;align-items:center;gap:6px;max-width:100%;padding:2px 0;border:0;
+  background:none;box-shadow:none;cursor:pointer;text-align:left;
+  font:10px/1.55 var(--mono);color:var(--dim);letter-spacing:.03em}
+.fv5-note-hd:hover{color:var(--sub)}
+.fv5-note-hd:focus-visible{outline:1px solid rgba(34,224,255,.45);outline-offset:3px;border-radius:4px}
+.fv5-nt-t{min-width:0;overflow-wrap:anywhere;word-break:normal}
+.fv5-nt-pill{flex:0 0 auto;font:600 12px/1 var(--mono);color:var(--cy);
+  transition:color .2s ease, transform .2s ease}
+.fv5-note-hd.open .fv5-nt-pill{color:var(--mg)}
+.fv5-note-body{margin:5px 0 0;padding:0 0 0 12px}
+.fv5-note-body .hint{margin:0}
+html[data-theme="light"] .fv5-curvecard{background:linear-gradient(90deg,rgba(13,127,158,.12),rgba(13,127,158,.03) 62%,transparent);
+  border-color:rgba(13,127,158,.34);border-left-color:rgba(13,127,158,.7)}
+html[data-theme="light"] .fv5-curvecard:hover{background:linear-gradient(90deg,rgba(13,127,158,.18),rgba(13,127,158,.06) 62%,transparent)}
+html[data-theme="light"] .fv5-cv-t{color:#0b2436}
+html[data-theme="light"] .fv5-cv-pill{color:#0c6f88;background:rgba(13,127,158,.12)}
+html[data-theme="light"] .fv5-curvebody{background:rgba(10,40,70,.03);border-color:rgba(18,52,84,.14)}
+html[data-theme="light"] .fv5-nt-t{color:#3a5c73}
+html[data-theme="light"] .fv5-nt-pill{color:#0c6f88}
+.fv5-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 10px;margin:8px 0 2px}
+.fv5-grid label{display:flex;flex-direction:column;gap:4px;font:10px/1.4 var(--mono);color:var(--sub)}
+.fv5-grid input{padding:6px 8px;border-radius:7px;font:12px/1 var(--mono);color:#e6f4ff;
+  background:rgba(8,16,26,.8);border:1px solid rgba(140,190,235,.22);outline:none}
+.fv5-grid input:disabled{color:var(--dim);background:rgba(8,16,26,.4);border-color:rgba(140,190,235,.12)}
+.fv5-grid input:focus{border-color:rgba(34,224,255,.55)}
+.fv5-sec{font:9.5px/1 var(--mono);letter-spacing:.16em;color:var(--cy);margin:10px 0 2px}
+.fv5-sec.hdd{color:var(--mg)}
+.fv5-on{font:10px/1.6 var(--mono);color:var(--dim);letter-spacing:.04em;margin-top:8px;padding:8px 10px;
+  border-radius:8px;border:1px dashed rgba(140,190,235,.2);display:none}
+.fv5-on.show{display:block}
+.fv5-on.warn{color:var(--warn);border-color:rgba(255,180,58,.45);background:rgba(255,180,58,.07)}
+.fv5-on.info{color:var(--cy);border-color:rgba(34,224,255,.45);background:rgba(34,224,255,.07)}
+html[data-theme="light"] .fv5-on.info{color:#0c6f88;border-color:rgba(13,127,158,.4);background:rgba(13,127,158,.07)}
+/* 日间模式：卡片自带的几处深玻璃（输入框、读数胶囊、轨道）换浅底；
+   其余文字与语义色一律走 :root 变量，跟主面板同一套主题 */
+html[data-theme="light"] .fv5-grid input{background:rgba(255,255,255,.92);color:var(--txt);border-color:rgba(18,52,84,.16)}
+html[data-theme="light"] .fv5-grid input:disabled{background:rgba(10,40,70,.05);color:var(--dim);border-color:rgba(18,52,84,.10)}
+html[data-theme="light"] .fv5-profiles{background:rgba(10,40,70,.04);border-color:rgba(18,52,84,.14)}
+html[data-theme="light"] .fv5-cur-v{background:#fff;border-color:rgba(18,52,84,.18)}
+html[data-theme="light"] .fv5-cur-rail{background:linear-gradient(90deg,rgba(13,127,158,.10),rgba(13,127,158,.34) 50%,rgba(13,127,158,.10))}
+
+/* [ssd-guard] SSD 温度开关：跟着本卡一起保存，不单独成卡 */
+.fv5-ssd{display:flex;align-items:center;gap:8px;margin:10px 0 0;padding:8px 10px;
+  border-radius:9px;background:rgba(34,224,255,.05);border:1px solid rgba(120,170,220,.2);
+  font:10.5px/1.6 var(--mono);color:var(--sub);cursor:pointer}
+.fv5-ssd em{font-style:normal;color:var(--dim)}
+.fv5-ssd b{margin-left:auto;font:9.5px/1.4 var(--mono);color:var(--warn)}
+html[data-theme="light"] .fv5-ssd{background:rgba(10,40,70,.04);border-color:rgba(18,52,84,.14)}
+</style>
+<div class="fv5">
+  <div class="fv5-hero">
+    <div class="fv5-num" data-fv5="duty">—<em>%</em></div>
+    <div class="fv5-meta">
+      <div>温控来源 <b data-fv5="ctrl-src">—</b>　取温通道 <b data-fv5="temp-src">—</b></div>
+      <div>硬盘状态 <b data-fv5="hdd-pwr">—</b>　CPU <b data-fv5="cpu">—</b>℃　硬盘 <b data-fv5="hdd">—</b>℃</div>
+    </div>
+  </div>
+
+  <div class="fv5-profiles">
+    <label class="fp-radio"><input type="radio" name="fv5-profile" value="quiet"> 安静<em>节能</em></label>
+    <label class="fp-radio"><input type="radio" name="fv5-profile" value="performance"> 性能<em>提前起转</em></label>
+    <label class="fp-radio"><input type="radio" name="fv5-profile" value="custom"> 自定义<em>手填锚点</em></label>
+    <label class="fp-radio"><input type="radio" name="fv5-profile" value="native"> 系统默认<em>交还系统</em></label>
+  </div>
+  <p class="fv5-native-warn" data-fv5="native-warn" hidden>
+    系统默认 = 把风扇交回系统。本机若带<b>内嵌温控</b>（镜像内建 s2-fan-hdd：<b>SoC + 硬盘两路</b>，
+    70/75/85 与 45/50/55），交回的是它，硬盘温度照样参与调速；没有内嵌温控时才交回内核 thermal，
+    而这块板的 DTB 只给了 <b>CPU 一路</b>，那时硬盘温度不参与调速。<br>
+    内嵌引擎接管后按它自己的曲线走；想自定义就选任一曲线方案（管家会重新接管并关掉引擎）。
+  </p>
+
+  <div class="fv5-chart" data-fv5="chart"></div>
+
+  <button type="button" class="fv5-curvecard" id="fv5-curve-hd" data-fv5="cvhd"
+          aria-expanded="false" aria-controls="fv5-curve-body">
+    <span class="fv5-cv-ico">⌁</span>
+    <span class="fv5-cv-main">
+      <span class="fv5-cv-hd">
+        <span class="fv5-cv-t">温控曲线 · 两路各 4 锚点</span>
+        <span class="fv5-cv-pill" data-fv5="cvpill">展开 ▾</span>
+      </span>
+      <span class="fv5-cv-s">T1 起转 30%、T4 全速 100% 固定 · 只改 T2/T3 与中间转速</span>
+    </span>
+  </button>
+  <div class="fv5-curvebody" id="fv5-curve-body" data-fv5="cvbody" hidden>
+    <div class="fv5-sec hdd">硬盘</div>
+    <div class="fv5-grid">
+      <label>停转 &lt; T1<input type="number" min="30" max="54" data-fv5="h0"></label>
+      <label>T2 温度<input type="number" min="31" max="55" data-fv5="h1"></label>
+      <label>T3 温度<input type="number" min="32" max="56" data-fv5="h2"></label>
+      <label>T4 全速<input type="number" min="33" max="60" data-fv5="h3"></label>
+      <label>起转转速 %<input type="number" value="30" disabled></label>
+      <label>T2 转速 %<input type="number" min="30" max="100" data-fv5="hd2"></label>
+      <label>T3 转速 %<input type="number" min="30" max="100" data-fv5="hd3"></label>
+      <label>T4 转速 %<input type="number" value="100" disabled></label>
+    </div>
+    <div class="fv5-sec">处理器</div>
+    <div class="fv5-grid">
+      <label>停转 &lt; T1<input type="number" min="40" max="79" data-fv5="c0"></label>
+      <label>T2 温度<input type="number" min="41" max="80" data-fv5="c1"></label>
+      <label>T3 温度<input type="number" min="42" max="81" data-fv5="c2"></label>
+      <label>T4 全速<input type="number" min="43" max="85" data-fv5="c3"></label>
+      <label>起转转速 %<input type="number" value="30" disabled></label>
+      <label>T2 转速 %<input type="number" min="30" max="100" data-fv5="cd2"></label>
+      <label>T3 转速 %<input type="number" min="30" max="100" data-fv5="cd3"></label>
+      <label>T4 转速 %<input type="number" value="100" disabled></label>
+    </div>
+  </div>
+
+
+  <!-- [ssd-guard] SSD 温度开关：与曲线同一次保存写进 thermal-ssd.conf -->
+  <label class="fv5-ssd" data-fv5="ssdrow">
+    <input type="checkbox" data-fv5="ssd">
+    <span>忽略 SSD 温度 <em>只让 HDD 参与调速</em></span>
+    <b data-fv5="ssdhint"></b>
+  </label>
+  <div class="btns">
+    <button type="button" data-fv5="apply">保存并应用</button>
+  </div>
+  <div class="fv5-on" data-fv5="msg"></div>
+  <div class="fv5-note" data-fv5="note">
+    <button type="button" class="fv5-note-hd" id="fv5-note-hd" data-fv5="nthd"
+            aria-expanded="false" aria-controls="fv5-note-body">
+      <span class="fv5-nt-pill" data-fv5="ntsign">▸</span>
+      <span class="fv5-nt-t">说明</span>
+    </button>
+    <div class="fv5-note-body" id="fv5-note-body" data-fv5="ntbody" hidden>
+      <p class="hint">处理器和硬盘各算一条曲线，取高的那个给风扇；<b>低于 30% 干脆停转</b>（再低也起不来），转起来之后要降 <b>2℃</b> 才停，免得在临界点上开开关关。<br>
+      处理器太热时会自动全速，不看这里设的值。硬盘温度直接读盘上的传感器，不会把睡着的盘吵醒。<br>
+      <b>系统默认</b>不按这里的锚点走：把风扇交回系统——设备自带 fnOS 风扇服务（pwm-fancontrol）就还给它，没有就交给内核 thermal（按 DTB 本机分档：70℃ 起转、75℃ 拉到 70~100%、85℃ 降频、95℃ 有序关机）；本卡和守护都不再写转速，另装了温控程序时由它接管，互不抢。这条链路只跟 CPU，硬盘温度不参与。</p>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,12 @@
+{
+    "data-share": {
+        "shares": [
+            {
+                "name": "s2hwctl-scripts",
+                "permission": {
+                    "rw": ["s2hwctl"]
+                }
+            }
+        ]
+    }
+}

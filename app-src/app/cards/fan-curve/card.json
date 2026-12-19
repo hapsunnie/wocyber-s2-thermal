@@ -1,0 +1,20 @@
+{
+  "id": "fan-curve",
+  "title": "hapsunnie",
+  "subclass": "fan",
+  "category": "control",
+  "span": 8,
+  "presentation": "tabs",
+  "version": "1.2.4",
+  "author": "hapsunnie",
+  "desc": "四种方案（安静 / 性能 / 自定义 / 系统默认）+ CPU、硬盘各 4 锚点，按百分比线性插值、两路取高。卡片只把方案与锚点写进 /etc/s2hwctl/fan.conf —— 不碰 PWM、不重启任何服务；算转速、落 DTB 冷却档位（cooling_device/cur_state）、每拍回读纠偏都由 s2hw-daemon 负责，CPU 到内核 passive trip（本机降频点 85℃）时守护自己给 100%。1.1.0：去掉对 v7 私有驱动 / params.conf 的依赖，改吃标准 hwmon + thermal，取温通道固定为 drivetemp。1.1.1：状态区去掉「执行层」一行；修温度每周期闪「—」（nz 判数字只放行整数，41.2 这种浮点被当成非数字输出 null）。1.2.0：新增第四个方案「系统默认」——MODE=native，有 fnOS 自带风扇服务且真能跑起来就 enable --now 交还它、否则交回内核 thermal；曲线锚点原样保留，切回任一曲线方案即恢复（同时重新停用那个原生服务）。1.2.1：按新 DTB 诊断指南改执行口径——接管前先关 governor（thermal_zone/mode=disabled）、按 DTB cooling-levels（0/76/128/178/224/255）写 cooling_device/cur_state；「系统默认」与停用/卸载只把 mode 恢复 enabled，交回内核 thermal，不再写 pwm1_enable=2、也不直写 pwm1；pwm-fancontrol 起不来（board.json 与设备树不匹配）时自动回落内核。1.2.2：选中「系统默认」时浮出提示——DTB 只有 CPU 一路温控、没有硬盘温控通道，交回系统后硬盘温度不再参与调速；温度按守护快照的整数显示。1.2.3：DTB 重做温控（r1）后同步「系统默认」说明——本机 70℃ 起转（0~50%）、75℃ 提到 70~100%、85℃ 降频、95℃ 有序关机；仍然没有硬盘温控通道。1.2.4：跟随守护 2.0.5——「系统默认」在本机带内嵌温控（镜像基础包自带 s2-fan-hdd）时交回引擎（SoC+HDD 两路，卡片显示「内嵌引擎」），没有内嵌温控才是交回内核 thermal（只有 CPU）；native 说明文字同步改写。",
+  "ops": [
+    "status",
+    "apply"
+  ],
+  "requires": {
+    "driver": "hwmon/pwm-fan",
+    "policy": "curve",
+    "optional": true
+  }
+}

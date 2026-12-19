@@ -87,7 +87,7 @@ sudo bash S2自愈最小包-1.1.17-合规版-r12.run --check
 sudo bash S2自愈最小包-1.1.17-合规版-r12.run --install
 sudo reboot
 
-# 重启后在 fnOS 应用中心装 S2硬件管家-2.0.4.fpk
+# 重启后在 fnOS 应用中心装 s2hwctl-2.0.6.fpk
 ```
 
 装完可用下面的命令确认落盘的是 r1：
@@ -165,6 +165,8 @@ grep -aE 'model_format:|RKNN pools' /usr/trim/logs/ai_manager/com.trim.face_det/
 
 ## 文件说明
 
+**源码在 `app-src/`**：硬件管家 `s2hwctl` 2.0.6 的打包前工程——`app/`（`server/` 服务端与 `public/` 前端、`agent/` 守护、`cards/` 卡片、`cmd/` 生命周期脚本）、`publish/`（fpk 与在线更新包的构建、manifest 签名）、`tools/s2upcheck/`。`app-src` 内相对路径与打包脚本假定一致，在该目录下即可重新出包；`install/*.run` 与 `*.key` 由 `app-src/.gitignore` 挡住——包走本表，签名私钥只留在本机。
+
 | 仓内路径 | Release 资产名 | 说明 |
 | --- | --- | --- |
 | `dtb/Previous_Versions/rk3568-witxiaohui-s2.dtb.orig` | — | 原厂 DTB（74587 B） |
@@ -178,12 +180,13 @@ grep -aE 'model_format:|RKNN pools' /usr/trim/logs/ai_manager/com.trim.face_det/
 | `pkg/S2自愈最小包-1.0.1.run` | `S2-dtb-selfheal-1.0.1.run` | 真正最小版：只落 dtb + 锁 `fdtfile` + 开机扫盘（23416 B） |
 | `etc/s2-rtc-first.conf` | — | 6.6% 慢钟的定论修复：`/etc/modules-load.d/` 下放一行 `rtc_hym8563`，把带电池的 RTC 提前到 modules-load 阶段，退出 udev 抢号（306 B，sha `072d5531…2f3d`） |
 | `pkg/Previous_Versions/S2硬件管家-2.0.1.fpk` | `S2-HW-Manager-2.0.1.fpk` | 硬件管家 2.0.1（242883 B） |
-| `pkg/S2硬件管家-2.0.4.fpk` | `S2-HW-Manager-2.0.4.fpk` | 硬件管家 2.0.4：休眠盘不读温 + 风扇快照优先（249209 B） |
+| `pkg/Previous_Versions/S2硬件管家-2.0.4.fpk` | `S2-HW-Manager-2.0.4.fpk` | 硬件管家 2.0.4：休眠盘不读温 + 风扇快照优先（249209 B，已归档） |
+| `pkg/s2hwctl-2.0.6.fpk` | `S2-HW-Manager-2.0.6.fpk` | 硬件管家 2.0.6（当前）：卸载时移除随包卡片，只按 fpk 内嵌 `cards/` 的目录名精确删（303439 B） |
 | `pkg/S2硬件管家修复包-2.0.4-窗口版.sh` | — | 2.0.4 前端补丁：逐帧比对重绘 + 单调时钟推秒（117752 B，终端可跑，带回滚） |
 | `pkg/fnos_s2_npu_fix.sh` | `fnos_s2_npu_fix.sh` | NPU 应用层修复脚本，安装 / rollback（8494 B） |
 | `tool/S2自愈版本检测.sh` | `S2-Heal-Check.sh` | 只读体检：版本 / 文件完整度 / 服务 / 运行中 DTB / 三类分层运行形态（20928 B） |
 | `tool/S2自愈自检-窗口版.sh` | — | 只读自检：19 项硬件清单核对 + 当前 DTB 与 fnEnv 指向比对（14444 B） |
-| `SHA256SUMS.txt` | — | 上述 15 个文件的校验值 |
+| `SHA256SUMS.txt` | — | 仓内 `dtb/ pkg/ tool/ docs/ etc/ update/` 与根下四份文件的校验值；`app-src/` 源码不进清单，由 git 追溯 |
 
 Release 资产名只支持 ASCII，上传到 [Releases](https://github.com/hapsunnie/wocyber-s2-thermal/releases/tag/r1) 时中文被剥掉，所以改用了英文名。**资产文件与仓内 `pkg/` 下同名中文文件字节完全一致**，SHA256 也相同（1.0.1 `3ef9d95f…4f71e2`、1.1.17-r12 `a80f31d1…66e78e`、管家 `ebee106d…8ce4a03d`、NPU 脚本 `2cf6f777…a683c2`）。从 Release 下载后想按中文名安装，改回原名即可，fpk 与 run 都不检查文件名。
 
@@ -208,7 +211,20 @@ git config --global core.quotepath false
 - 新增只读体检脚本 `tool/S2自愈版本检测.sh`：6 段输出，末段必给"该版本文件是否齐全"的结论，并按三层模型判定运行形态是`开机自愈` / `实时自愈` / `查杀一体全能`。
 - 修掉两处早期误判：组件自带的 `1.0.3` 内嵌标记不再被当成第二套包；`patches.d` 不再被当作 rN 包体的必要项（实测 r10~r14 与 1.0.1 的 `.run` 命中均为 0）。
 
-### 2.0.4（当前）
+### 2.0.6（2026-12-19）
+
+- **卸载收尾：随包卡片一并移除**。温控曲线卡与在线升级卡是应用自己的代码，随 `cards/` 装进应用数据目录；应用都卸了目录还在，重装旧版时会显示成一张「幽灵卡」。卸载回调只按 fpk 内嵌 `cards/` 的目录名精确删这几张，用户自装的第三方卡片不受影响。
+- SHA256 `beb416287775fe3718d245f55813ffab6f771c1404a074cf17f73412ee25308e`（303439 B，`app/server/VERSION` 与 `manifest` 同为 2.0.6）。
+
+### 2.0.5（2026-12-19）
+
+- **内置在线升级**：升级不再覆盖文件、不再改数据库——卡片把新版整包 fpk 下载下来，核对 SHA-256 与清单 ed25519 签名后交给应用中心安装；应用中心里那份版本号、应用介绍与更新说明都由它自己写，装完刷新应用中心即可看到。
+- 卡片分三块显示「基础包 / 自愈包 / 硬件管家」的当前与最新版本，可分别升级；「启用自动检查」后每 24 小时后台查一次，有新版本时卡片与页面提示条都会亮。
+- **温控侧与镜像内嵌引擎协同**：基础包 1.0.6 起镜像自带 `s2-fan-hdd`（SoC + HDD 两路，当前 1.0.7 / 引擎 1.2.2）。此前 2.0.4 的「系统默认」每 4 秒把 `thermal_zone/mode` 写回 `enabled`，内嵌引擎每 5 秒写 `disabled`，两个写者交替写同一个 `cur_state`——实测档位 1→0→2→0 抖动、硬盘温度实际不参与调速。本版 tick 与 release 都先探「引擎可执行 + timer 已 enable」，命中则一律不碰 governor，把控制权留给引擎，快照 `source=engine`、卡片显示「内嵌引擎」；没有内嵌引擎的机器与 2.0.4 行为逐字节一致。
+- 一次性安装器 `install/install-online-update.sh`（`--dry-run` / `--yes` / `--restore`）把更新能力与在线更新卡片铺到已装的 2.0.5。
+- 2.0.5 的包只随镜像仓 [wocyber-s2-fnos-img](https://github.com/hapsunnie/wocyber-s2-fnos-img) 发布（251083 B，sha `d4d7796d…2cb7495a`），本仓库从 2.0.6 起收录。
+
+### 2.0.4
 
 - **休眠盘不再被“测温”叫醒**：`hdd_temps()` 先判电源状态（`hdparm -C`），`standby` / `sleeping` 直接跳过，不读 `temp1_input`、不发 SMART READ；`server/hwctl.py` 同步补了 `disk_power`（此前守护有、控制台没有）。
 - **面板刷新不再补读一轮**：`hwctl.read_fan_status()` 改为快照优先，守护快照新鲜时不再每次刷新都把所有盘读一遍。

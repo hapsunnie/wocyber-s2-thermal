@@ -1,0 +1,138 @@
+/* ============================================================
+   cards.css —— 同子类卡片容器（出现外来卡即生效，单卡同样出标签条）
+   大卡（span>=6）→ 标签表头；小卡（span<6）→ 头部下拉框
+   无外来卡片时，本文件不产生任何视觉效果。
+   ============================================================ */
+
+/* 标签表头条 */
+.s2c-bar{
+  display:flex;align-items:center;gap:6px;flex-wrap:wrap;
+  margin:2px 0 10px;padding-bottom:9px;
+  border-bottom:1px solid rgba(140,190,235,.14);
+}
+.s2c-tab{
+  appearance:none;cursor:pointer;display:inline-flex;align-items:center;gap:7px;
+  padding:6px 12px;border-radius:8px;
+  font:11.5px/1 var(--mono);letter-spacing:.06em;color:var(--sub);
+  border:1px solid rgba(140,190,235,.16);
+  background:linear-gradient(180deg,rgba(255,255,255,.05),rgba(255,255,255,.015));
+  transition:color .16s,border-color .16s,background .16s,box-shadow .16s;
+  user-select:none;
+}
+.s2c-tab:hover{color:#cfe9ff;border-color:rgba(34,224,255,.4)}
+.s2c-tab i{width:7px;height:7px;border-radius:50%;border:1px solid rgba(140,190,235,.45)}
+.s2c-tab.on{
+  color:#04131c;border-color:transparent;
+  background:linear-gradient(120deg,var(--cy),#7fd0ff);
+  box-shadow:0 0 18px -6px rgba(34,224,255,.95);
+}
+.s2c-tab.on i{background:#04131c;border-color:rgba(4,19,28,.7)}
+.s2c-tab.v4.on{
+  background:linear-gradient(120deg,var(--mg),#c9b3ff);
+  box-shadow:0 0 18px -6px rgba(161,125,255,.95);
+}
+/* 待机（互锁）：同子类里没生效的那张压暗，鼠标悬停才提亮 */
+.s2c-tab.standby{opacity:.62;color:var(--dim)}
+.s2c-tab.standby:hover{opacity:1;color:#cfe9ff}
+.s2c-tab.standby i{border-color:rgba(140,190,235,.28)}
+/* 「生效中」：标签尾部挂一枚实底翠绿标（真实元素，不靠伪元素）。
+   语义变了 —— 它不是锁，点了也没有"解锁"动作，只是告诉你这张卡此刻真在控制硬件。
+   用绿色而不是原来的橙色：橙色读起来像"被拦住/警告"，绿色才是"在跑"。
+   待机标签压暗时这枚标不许跟着变淡，否则一眼看不出来谁在生效。 */
+.s2c-lk{
+  display:inline-flex;align-items:center;
+  margin-left:7px;padding:1px 7px;border-radius:5px;
+  font:700 10px/1.6 var(--mono);letter-spacing:.06em;
+  color:#052b16;background:#3ddc84;border:0;
+  box-shadow:0 0 0 1px #b6ffd8,0 0 12px -3px rgba(61,220,132,.95);
+  cursor:default;user-select:none;white-space:nowrap;
+}
+.s2c-tab.standby .s2c-lk{opacity:1}   /* 待机标签压暗时，生效标不许跟着变淡 */
+/* 卡片自报的「已停止」态：不控硬件、也没驻留运行，用灰底读作"没在跑" */
+.s2c-lk.off{
+  color:var(--sub);background:rgba(140,160,185,.16);
+  box-shadow:0 0 0 1px var(--stroke);font-weight:700;
+}
+/* 右键菜单：页面内自绘（原生 confirm 会被浏览器当弹窗拦掉） */
+.s2c-menu{
+  position:fixed;z-index:9999;min-width:132px;padding:4px;
+  border-radius:9px;border:1px solid rgba(34,224,255,.32);
+  background:rgba(6,14,24,.97);box-shadow:0 12px 30px -8px rgba(0,0,0,.85);
+}
+.s2c-menu-t{
+  padding:3px 7px 5px;font:9.5px/1.4 var(--mono);letter-spacing:.06em;
+  color:var(--dim);border-bottom:1px solid rgba(140,190,235,.16);margin-bottom:3px;
+}
+.s2c-menu-i{
+  appearance:none;width:100%;text-align:left;cursor:pointer;
+  padding:6px 8px;border:0;border-radius:6px;background:transparent;
+  font:11px/1.2 var(--mono);letter-spacing:.05em;color:#cfe9ff;
+}
+.s2c-menu-i:hover:not(:disabled){background:rgba(34,224,255,.12)}
+.s2c-menu-i:disabled{color:var(--dim);cursor:default}
+.s2c-bar .s2c-note{
+  margin-left:auto;font:9px/1 var(--mono);letter-spacing:.1em;color:var(--dim);
+}
+/* 下拉形态：塞进卡片头部，与 .hd-line 同排 */
+.s2c-sel{
+  margin-left:10px;padding:4px 8px;border-radius:7px;
+  font:11px/1.2 var(--mono);letter-spacing:.04em;
+  color:#cfe9ff;background:rgba(8,16,26,.86);
+  border:1px solid rgba(34,224,255,.28);
+  outline:none;cursor:pointer;
+}
+.s2c-sel:focus{border-color:rgba(34,224,255,.6)}
+/* 成员面板 */
+.s2c-pane{display:block}
+.s2c-pane[hidden]{display:none}
+/* 外来卡片容器（内容由卡片自己的 card.html 渲染） */
+.s2c-ext{display:block}
+.s2c-ext .s2c-ext-loading{
+  font:11px/1.6 var(--mono);color:var(--dim);letter-spacing:.08em;padding:12px 2px;
+}
+
+/* ── 卡内「生效中」框：标出已落库、正在执行的那一档 ──
+   用伪元素往外描一圈，不改 label 的 padding 和间距，所以切换时不跳位。
+   与标签徽标同色(#3ddc84)；本卡没在控硬件(pane[data-s2live=0])时不显示。 */
+.fp-radio{position:relative}
+.fp-radio.live::after{content:"";position:absolute;inset:-4px -8px;border:1px solid #3ddc84;
+  border-radius:7px;box-shadow:0 0 0 1px rgba(61,220,132,.32),0 0 11px -3px rgba(61,220,132,.92);
+  pointer-events:none}
+/* ============================================================
+   日间主题：卡片标签条 / 长按（右键）菜单 / 头部下拉
+   这些样式住在 cards.css，与主样式表是两份文件，主表的日间规则管不到这里；
+   原来没有日间分支，深底 + 近白字就原样留在浅色页面上。
+   只换表面色与描边，标签的"生效中"渐变、徽标、悬停语义都不变。
+   ============================================================ */
+html[data-theme="light"] .s2c-bar{border-bottom-color:rgba(18,52,84,.12)}
+html[data-theme="light"] .s2c-tab{
+  color:var(--sub);border-color:rgba(18,52,84,.16);
+  background:linear-gradient(180deg,rgba(255,255,255,.94),rgba(243,248,253,.9));
+}
+html[data-theme="light"] .s2c-tab:hover{color:#07313f;border-color:rgba(13,127,158,.45)}
+html[data-theme="light"] .s2c-tab i{border-color:rgba(18,52,84,.35)}
+html[data-theme="light"] .s2c-tab.on{
+  color:#04131c;border-color:transparent;
+  background:linear-gradient(120deg,#0d7f9e,#7fd0ff);
+  box-shadow:0 0 14px -6px rgba(13,127,158,.9);
+}
+html[data-theme="light"] .s2c-tab.on i{background:#04131c;border-color:rgba(4,19,28,.7)}
+html[data-theme="light"] .s2c-tab.v4.on{
+  background:linear-gradient(120deg,#6a4fd0,#c9b3ff);
+  box-shadow:0 0 14px -6px rgba(106,79,208,.9);
+}
+html[data-theme="light"] .s2c-tab.standby{color:var(--dim);opacity:.72}
+html[data-theme="light"] .s2c-tab.standby:hover{color:#07313f;opacity:1}
+html[data-theme="light"] .s2c-menu{
+  background:linear-gradient(160deg,#ffffff,#f2f7fc);
+  border-color:rgba(13,127,158,.34);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 14px 30px -14px rgba(18,52,84,.55);
+}
+html[data-theme="light"] .s2c-menu-t{color:var(--dim);border-bottom-color:rgba(18,52,84,.14)}
+html[data-theme="light"] .s2c-menu-i{background:transparent;border:0;box-shadow:none;filter:none;color:#0f2333}
+html[data-theme="light"] .s2c-menu-i:hover:not(:disabled){background:rgba(13,127,158,.12);color:#07313f}
+html[data-theme="light"] .s2c-menu-i:disabled{color:var(--dim)}
+html[data-theme="light"] .s2c-sel{color:#0f2333;background:#ffffff;border-color:rgba(13,127,158,.35)}
+html[data-theme="light"] .s2c-sel:focus{border-color:rgba(13,127,158,.7)}
+html[data-theme="light"] .s2c-bar .s2c-note{color:var(--dim)}
+

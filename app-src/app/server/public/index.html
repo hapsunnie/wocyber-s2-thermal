@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>s2hwctl · S2 硬件控制台</title>
+<script>
+/* 主题与轻量渲染：必须跑在样式表之前，否则首帧会先闪一下深底再跳浅色。
+   日间/夜间默认跟随系统（prefers-color-scheme），用户手动选过就按存的走；
+   手机 / 弱机只加一个 html.lite 类，由 style.css 负责摘掉氛围渲染（不新增任何开销）。 */
+(function () {
+  var d = document.documentElement;
+  var saved = null;
+  try { saved = localStorage.getItem('s2theme'); } catch (e) { saved = null; }
+  var mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
+  var mode = (saved === 'light' || saved === 'dark' || saved === 'auto') ? saved : 'auto';
+  function apply() {
+    var light = mode === 'light' || (mode === 'auto' && mq && mq.matches);
+    d.setAttribute('data-theme', light ? 'light' : 'dark');
+    d.setAttribute('data-theme-mode', mode);
+  }
+  apply();
+  if (mq) {
+    var onChange = function () { if (mode === 'auto') apply(); };
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
+    else if (mq.addListener) mq.addListener(onChange);
+  }
+  /* 移动端 / 弱机判定：UA 命中，或触屏且窄屏；内存 <=3GB、开省流也算 */
+  try {
+    var ua = navigator.userAgent || '';
+    var touchNarrow = window.matchMedia
+      && window.matchMedia('(pointer: coarse)').matches
+      && (window.innerWidth <= 900);
+    var weak = (navigator.deviceMemory && navigator.deviceMemory <= 3)
+      || (navigator.connection && navigator.connection.saveData);
+    if (/Android|iPhone|iPad|iPod|Mobile|HarmonyOS|Windows Phone/i.test(ua) || touchNarrow || weak) {
+      d.classList.add('lite');
+    }
+  } catch (e) { /* 判定失败就当普通宿主，效果照旧 */ }
+  window.S2Theme = {
+    get: function () { return mode; },
+    set: function (m) {
+      if (m !== 'light' && m !== 'dark' && m !== 'auto') return mode;
+      mode = m;
+      try { localStorage.setItem('s2theme', m); } catch (e) {}
+      apply();
+      return mode;
+    },
+  };
+})();
+</script>
+<link rel="stylesheet" href="style.css?v=133">
+<link rel="stylesheet" href="cards.css?v=128">
+<style>
+/* 脚本窗口权限徽标：随 .run 一起下发，不依赖 style.css */
+#s2auth{display:flex;align-items:center;gap:9px;margin:2px 0 10px;padding:9px 12px;
+  border-radius:10px;border:1px solid rgba(120,220,170,.38);
+  background:linear-gradient(90deg,rgba(120,220,170,.11),rgba(120,220,170,.02));
+  font-size:12.5px;letter-spacing:.2px;transition:border-color .2s,background .2s}
+#s2auth.off{border-color:rgba(255,120,120,.5);
+  background:linear-gradient(90deg,rgba(255,100,100,.14),rgba(255,100,100,.02))}
+#s2auth.run{border-color:rgba(255,205,110,.55);
+  background:linear-gradient(90deg,rgba(255,200,90,.16),rgba(255,200,90,.02))}
+#s2auth .d{width:9px;height:9px;border-radius:50%;flex:0 0 auto;
+  background:#54e2a2;box-shadow:0 0 10px #54e2a2}
+#s2auth.off .d{background:#ff6b6b;box-shadow:0 0 10px #ff6b6b}
+#s2auth.run .d{background:#ffcc66;box-shadow:0 0 10px #ffcc66}
+#s2auth .t{flex:1 1 auto;color:#cfe9dd;line-height:1.5}
+#s2auth.off .t{color:#ffc9c9}
+#s2auth.run .t{color:#ffe3a8}
+#s2auth button{flex:0 0 auto;padding:5px 11px;border-radius:8px;cursor:pointer;
+  border:1px solid rgba(255,255,255,.26);background:rgba(255,255,255,.08);
+  color:#fff;font-size:12px;white-space:nowrap}
+#s2auth button:hover{background:rgba(255,255,255,.17)}
+#s2auth button[hidden]{display:none}
+#s2auth b{font-weight:600}
+/* 开窗不再跑到底部输入栏：窗口关闭 / 要管理员密码时，密码框就长在这条提醒里，
+   跟着文字同一行放不下就自动掉到下一行，回车直接确认。 */
+#s2auth{flex-wrap:wrap}
+#s2auth .t{min-width:0}
+#s2auth .s2auth-p{flex:1 1 100%;order:5;margin-top:8px;height:34px;padding:0 11px;border-radius:8px;
+  box-sizing:border-box;border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.38);
+  color:#fff;font:13px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.02em}
+#s2auth .s2auth-p::placeholder{color:rgba(255,255,255,.45);font-size:12px;letter-spacing:0}
+#s2auth .s2auth-p:focus{outline:none;border-color:#22e0ff;box-shadow:0 0 0 2px rgba(34,224,255,.22)}
+#s2auth.off .s2auth-p{border-color:rgba(255,150,150,.42)}
+/* 底部那段解说默认折起来，要看再点开 */
+/* 未知脚本的动手前确认：清单摆在这里，要用户亲手敲 yes */
+#run-confirm{margin:2px 0 10px;padding:11px 13px;border-radius:10px;font-size:12.5px;
+ border:1px solid rgba(255,180,58,.5);background:rgba(255,180,58,.08);color:var(--sub,#cfe0ec)}
+#run-confirm[hidden]{display:none}
+#run-confirm .rc-hd{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+#run-confirm .rc-hd b{font-size:13px;color:var(--txt,#eaf4ff);font-weight:600}
+#run-confirm .rc-lv{padding:1px 7px;border-radius:999px;font-size:11px;white-space:nowrap;
+ background:rgba(255,180,58,.2);color:#ffcf7a;border:1px solid rgba(255,180,58,.45)}
+#run-confirm .rc-lv.danger{background:rgba(255,110,110,.18);color:#ff9b9b;border-color:rgba(255,110,110,.5)}
+#run-confirm .rc-list{margin:0 0 9px;padding-left:18px;line-height:1.7;color:var(--dim,#b6c9d8)}
+#run-confirm .rc-list li{list-style:disc}
+#run-confirm .rc-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#run-confirm .rc-tip{color:var(--dim,#b6c9d8)}
+#run-confirm #rc-input{width:86px;height:30px;padding:0 9px;border-radius:7px;box-sizing:border-box;
+ border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.34);color:#fff;font-size:12.5px}
+#run-confirm #rc-input:focus{outline:none;border-color:#ffcf7a;box-shadow:0 0 0 2px rgba(255,207,122,.18)}
+#run-confirm button{height:30px;padding:0 12px;border-radius:7px;cursor:pointer;font-size:12px}
+details.run-note{margin:10px 0 0}
+details.run-note>summary{cursor:pointer;list-style:none;font-size:11.5px;color:var(--dim,#8fa3b3);
+  letter-spacing:.02em;padding:2px 0;user-select:none}
+details.run-note>summary::-webkit-details-marker{display:none}
+details.run-note>summary::before{content:"▸";color:var(--cy,#22e0ff);font-weight:600;margin-right:6px}
+details.run-note[open]>summary::before{content:"▾";color:var(--mg,#a17dff)}
+details.run-note>summary:hover{color:var(--sub,#cfe0ec)}
+/* 口令卡这类「标签 + 输入框」行：标签占固定列宽、不折行，输入框吃满剩余宽度，
+   四行输入框的左边缘因此对齐成一条线（不再出现「管理员账 / 号」这种断字） */
+label.row > .lbl{flex:0 0 88px;white-space:nowrap}
+label.row > input[type=text],label.row > input[type=password],label.row > select{
+  flex:1 1 auto;min-width:0;width:auto;margin-top:0}
+</style>
+</head>
+<body>
+<canvas id="bgfx" aria-hidden="true"></canvas>
+<div class="vignette" aria-hidden="true"></div>
+
+<header class="top">
+  <div class="brand">
+    <svg class="mark" viewBox="0 0 32 32" aria-hidden="true">
+      <path class="mk-a" d="M16 2 29 9v14L16 30 3 23V9z"/>
+      <path class="mk-b" d="M16 8 24 12v8l-8 4-8-4v-8z"/>
+      <circle class="mk-c" cx="16" cy="16" r="3"/>
+    </svg>
+    <div class="brand-txt">
+      <h1>s2hwctl</h1>
+      <span class="sub">S2 硬件控制台</span>
+    </div>
+  </div>
+  <div class="hud">
+    <span class="pill" id="b-uid">—</span>
+    <span class="pill clock" id="b-uptime" title="开机已运行时间">已运行 —</span>
+    <button class="ghost icon" id="btn-theme" title="主题：跟随系统 → 日间 → 夜间（点击切换）">
+      <svg viewBox="0 0 24 24" class="thm"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.6v2.2M12 19.2v2.2M2.6 12h2.2M19.2 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/></svg>
+      <span id="btn-theme-t">跟随</span>
+    </button>
+  </div>
+</header>
+
+<main class="grid">
+  <!-- ================= 运行总览 ================= -->
+  <section class="card col-12" id="card-status" title="双击卡片：收起 / 展开温度圆环">
+    <div class="card-hd"><i class="code">OVW</i><h2>运行总览</h2><span class="hd-line"></span><span class="hd-tag" id="s-tag">系统正常</span></div>
+    <!-- 双击提示：平时不占版面，点卡片 / 焦点落进卡片时才飘出来几秒 -->
+    <div class="ovw-tip" id="ovw-tip" aria-live="polite"></div>
+    <div class="ov-body">
+      <!-- 左 2/3：饼图 + THERMAL TREND 同框，上下排列 -->
+      <div class="ov-left">
+        <div class="ov-frame">
+          <!-- 同心环嵌套仪表盘（饼图） -->
+          <div class="nested-wrap">
+        <div class="nested">
+          <svg class="ng" viewBox="0 0 200 200" aria-hidden="true">
+            <circle class="ng-track ng-cpu" cx="100" cy="100" r="86"/>
+            <circle class="ng-prog ng-cpu"  cx="100" cy="100" r="86"/>
+            <circle class="ng-track ng-hdd" cx="100" cy="100" r="66"/>
+            <circle class="ng-prog ng-hdd"  cx="100" cy="100" r="66"/>
+            <circle class="ng-track ng-fan" cx="100" cy="100" r="46"/>
+            <circle class="ng-prog ng-fan"  cx="100" cy="100" r="46"/>
+          </svg>
+          <div class="ng-mid">
+            <b id="ng-temp">—</b><em>°</em>
+            <span class="ng-cap">系统温度</span>
+          </div>
+        </div>
+        </div>
+        <!-- 实时读数：从圆环里拆出来常驻，收起圆环也照样看得到 -->
+        <div class="ng-legend">
+          <span class="nl cpu"><i></i>处理器 <b id="ng-cpu-v">—</b>°</span>
+          <span class="nl hdd"><i></i>硬盘 <b id="ng-hdd-v">—</b>°</span>
+          <span class="nl fan"><i></i>风扇 <b id="ng-fan-v">—</b>%</span>
+        </div>
+
+        <!-- THERMAL TREND -->
+        <div class="pane">
+          <div class="pane-hd">温度趋势<span id="s-updated">--:--:--</span></div>
+          <svg class="trend" id="trend" viewBox="0 0 320 104" preserveAspectRatio="none" aria-hidden="true">
+            <g class="tg">
+              <line x1="0" y1="26" x2="320" y2="26"/><line x1="0" y1="52" x2="320" y2="52"/>
+              <line x1="0" y1="78" x2="320" y2="78"/><line x1="0" y1="103" x2="320" y2="103"/>
+            </g>
+            <polyline class="tl hdd" id="tl-hdd" points=""/>
+            <polyline class="tl cpu" id="tl-cpu" points=""/>
+            <polyline class="tl fan" id="tl-fan" points=""/>
+            <circle class="tp hdd" id="tp-hdd" cx="-9" cy="-9" r="2.6"/>
+            <circle class="tp cpu" id="tp-cpu" cx="-9" cy="-9" r="2.6"/>
+            <circle class="tp fan" id="tp-fan" cx="-9" cy="-9" r="2.6"/>
+          </svg>
+          <div class="legend"><span class="lg cpu">处理器</span><span class="lg hdd">硬盘</span><span class="lg fan">风扇</span><span class="lg scale">0–100</span></div>
+        </div>
+        </div>
+      </div>
+      <!-- 右 1/3：服务矩阵竖排（宽屏恒展开；窄屏跟随整页一起收 / 展，出现异常项自动展开） -->
+      <div class="ov-right">
+        <div class="pane svc-pane" id="svc-pane">
+          <div class="pane-hd svc-hd" id="svc-hd" role="button" tabindex="0" aria-expanded="false" aria-controls="s-services">
+            <span>服务矩阵</span>
+            <span class="svc-r"><span class="svc-sum" id="svc-sum"></span><i class="svc-ar" id="svc-ar">▸</i></span>
+          </div>
+          <!-- 服务清单：内置服务与自定义模块同一个列表 —— 异常排最前、其次正常、最后未启用 -->
+          <div class="svc" id="s-services"></div>
+        </div>
+      </div>
+    </div>
+    <!-- 总览快捷操作：一键推荐 = 实测能用的组合；全部恢复 = 回到系统原生，什么都不改 -->
+    <div class="ov-acts">
+      <button id="ovw-recommend">一键推荐</button>
+      <button class="ghost" id="ovw-restore">全部恢复系统</button>
+      <span class="ov-acts-hint" id="ovw-acts-hint">推荐：安静曲线 + 盘位休眠橙；恢复：风扇 / 灯 / 提示音全部回系统原生</span>
+    </div>
+  </section>
+
+  <!-- ================= 灯光阵列 ================= -->
+  <section class="card col-4">
+    <div class="card-hd"><i class="code">PWR</i><h2>电源灯</h2><span class="hd-line"></span><span class="bulb" id="p-bulb"></span></div>
+    <div class="state" id="p-net-state">初始化…</div>
+    <label>灯光覆盖
+      <select id="p-ovr">
+        <option value="restore">系统原生</option>
+        <option value="auto">自动（按网线亮灯）</option>
+        <option value="off">强制熄灭</option>
+      </select>
+    </label>
+    <div class="btns"><button id="p-ovr-apply">应用</button></div>
+    <p class="hint">默认就是系统原生：绿常亮、红灭，本应用不写这支灯。自动：插着网线亮绿灯，拔掉亮红灯。原色以外的选择会标橙。</p>
+  </section>
+
+  <section class="card col-4">
+    <div class="card-hd"><i class="code">DSK</i><h2>硬盘灯</h2><span class="hd-line"></span><span class="bulb" id="d-bulb1" title="槽 1"></span><span class="bulb" id="d-bulb2" title="槽 2"></span></div>
+    <div class="state" id="d-led-state">正在读取硬盘状态…</div>
+    <label>灯光覆盖
+      <select id="d-ovr">
+        <option value="restore">系统原生</option>
+        <option value="orange">休眠时亮橙色</option>
+        <option value="off">强制熄灭</option>
+      </select>
+    </label>
+    <div class="btns"><button id="d-ovr-apply">应用</button></div>
+    <p class="hint">系统原生：绿=ata 读写才闪、红灭，写一次后本应用彻底放手。橙/灭会一直干预；原色以外的选择会标橙。</p>
+  </section>
+
+  <section class="card col-4">
+    <div class="card-hd"><i class="code">BUZ</i><h2>蜂鸣器</h2><span class="hd-line"></span><span class="wave" id="b-wave"><i></i><i></i><i></i><i></i><i></i></span></div>
+    <label class="row">响的时长 <input type="range" id="b-ms" min="30" max="600" step="10" value="280"><b id="b-ms-v">280</b><em>毫秒</em></label>
+    <label class="row switch"><input type="checkbox" id="b-enable"><span>开机 / 关机提示音（开机时一声，关机时一声）</span></label>
+    <label class="row switch"><input type="checkbox" id="b-persist"><span>固定声光特效（卸载、停用本应用后仍保留）</span></label>
+    <div class="btns">
+      <button id="b-test">试听</button>
+      <button class="ghost" id="b-save">保存为默认</button>
+    </div>
+    <p class="hint">只管开机、关机这两声提示音，关掉就是整机开关机都不响，适合不想听见动静的人。温度过高、风扇故障这类报警照旧会响，不受这里影响。</p>
+    <p class="hint">前置条件：本应用只负责写这份开关和「试听」；真正的开机 / 关机提示音由内置脚本 <code>20-开关机声光特效.sh</code> 播放。没执行过那个脚本时，这里改开关只写配置，开关机不会响（试听仍会响）。</p>
+    <p class="hint">「固定声光特效」管的是生命周期：勾上后卸载、停用本应用都不动它，脚本、两个 glow unit 与关机末段兜底钩子保留并保持 enabled；取消勾选则停用或卸载时都会把它停掉并删除，下次启用应用时按应用脚本区那份自动装回来。</p>
+  </section>
+
+  <!-- ================= 风扇 ================= -->
+  <!-- data-s2c-anchor="fan"：本卡片位完全由卡片模块构成，一张卡都没装时 cards.js 整块隐藏 -->
+  <section class="card col-8" data-s2c-anchor="fan">
+    <div class="card-hd">
+      <i class="code">FAN</i><h2>风扇控制</h2><span class="hd-line"></span>
+      <div class="fanviz"><svg class="blade" id="fan-blade" viewBox="0 0 100 100" aria-hidden="true">
+        <circle class="fb-hub" cx="50" cy="50" r="13"/>
+        <path class="fb-b" d="M50 37c6-14 16-19 22-16s4 15-4 21c-7 5-16 3-18-5z"/>
+        <path class="fb-b" d="M63 50c14 6 19 16 16 22s-15 4-21-4c-5-7-3-16 5-18z"/>
+        <path class="fb-b" d="M50 63c-6 14-16 19-22 16s-4-15 4-21c7-5 16-3 18 5z"/>
+        <path class="fb-b" d="M37 50c-14-6-19-16-16-22s15-4 21 4c5 7 3 16-5 18z"/>
+        <circle class="fb-ring" cx="50" cy="50" r="43"/>
+      </svg><b id="f-cur">—</b></div>
+    </div>
+
+    <!-- 温控曲线已拆成独立卡片：/usr/local/share/s2-cards/fan-curve（标签「温控曲线 · 三预置」）
+         这里只留标题与转速可视化，作为 cards.js 的挂载锚点；真正的调节在卡片里做 -->
+    <p class="hint">温度与转速怎么对应，在下面的「温控曲线」卡片里调；卡片删光了就按应用自带的默认曲线跑。</p>
+    <details><summary>说明</summary>
+    <p class="hint">低于 30% 直接停转（再低起不来转），30% 以上按曲线给转速；降下来要低过 2℃ 才停，避免一直在临界点上开开关关。温度到了危险值自动全速。</p>
+    </details>
+  </section>
+
+  <section class="card col-4">
+    <div class="card-hd"><i class="code">PWR</i><h2>定时开关机</h2><span class="hd-line"></span></div>
+    <label class="row switch"><input type="checkbox" id="sch-enable"><span>启用定时开关机</span></label>
+    <div class="row2">
+      <label class="row">每日关机 <input type="time" id="sch-shutdown"></label>
+      <label class="row">每日开机 <input type="time" id="sch-boot"></label>
+    </div>
+    <div class="btns"><button id="sch-apply">应用并保存</button></div>
+    <p class="hint" id="sch-hint">到点自动关机；定时开机需要机器一直通电。</p>
+  </section>
+
+  <!-- ================= 端口 / 补丁 / 脚本 ================= -->
+  <section class="card col-4">
+    <div class="card-hd"><i class="code">NET</i><h2>访问端口</h2><span class="hd-line"></span></div>
+    <label class="row">端口 <input type="number" id="port-v" min="1" max="65535"></label>
+    <div class="btns"><button id="port-save">保存并重启应用</button></div>
+    <p class="hint">保存后应用会自动重启，之后请用新端口访问。</p>
+  </section>
+
+  <section class="card col-8" id="card-patches">
+    <div class="card-hd"><i class="code">PCH</i><h2>自定义</h2><span class="hd-line"></span><span class="hd-dot"></span></div>
+    <div class="patch-modules" id="patches"></div>
+    <details><summary>说明</summary>
+    <p class="hint">把安装包拖到下面的脚本窗口装上，模块就会出现在这里，每个都能单独启用或停用；没装补丁时这张卡自动隐藏。</p>
+    </details>
+  </section>
+
+  <!-- ================= 在线升级 ================= -->
+  <!-- data-s2c-anchor="update"：整块内容由「在线升级」卡片构成（/usr/local/share/s2-cards/update），
+       卡片没装就整块隐藏，不留空壳 -->
+  <section class="card col-12" data-s2c-anchor="update">
+    <div class="card-hd">
+      <i class="code">UPD</i><h2>在线升级</h2><span class="hd-line"></span>
+      <span class="hd-dot"></span>
+    </div>
+    <!-- 三线版本与更新动作全在卡片里（卡片没装时整块隐藏） -->
+  </section>
+
+  <section class="card col-8" id="card-scripts">
+    <div class="card-hd"><i class="code">RUN</i><h2>脚本修复窗口</h2><span class="hd-line"></span><span class="hd-dot"></span></div>
+    <div id="s2auth" class="off">
+      <span class="d"></span>
+      <span class="t" id="s2auth-t">正在检查窗口状态…</span>
+      <button type="button" id="s2auth-b">检查</button>
+      <input id="s2auth-p" class="s2auth-p" type="password" autocomplete="new-password"
+             spellcheck="false" autocapitalize="off" placeholder="本机系统账号密码，回车确认" hidden>
+    </div>
+    <div id="drop" class="drop">
+      <svg class="up" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V4m0 0l-4.5 4.5M12 4l4.5 4.5M4 16v2.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V16"/></svg>
+      把脚本或安装包拖到这里上传，或
+      <label class="filebtn">选择文件<input type="file" id="file" accept=".sh,.run,.txt" hidden></label>
+    </div>
+    <div class="script-list" id="scripts"></div>
+    <div class="trash" id="trash">
+      <button type="button" class="trash-hd" id="trash-hd" aria-expanded="false">
+        <span class="ico">♻</span> 回收站 <b id="trash-n">0</b>
+      </button>
+      <div class="trash-body" id="trash-body" hidden>
+        <div class="trash-acts">
+          <button type="button" id="trash-rest-all">↩ 全部还原</button>
+          <button type="button" id="trash-del-all" class="danger">🗑 全部清空</button>
+        </div>
+        <div class="trash-list" id="trash-list"></div>
+        <p class="hint" id="trash-hint">装完自动收走的安装包、被去重收走的旧文件都在这里：左键还原，右键还原或删除。</p>
+      </div>
+    </div>
+    <div class="run-confirm" id="run-confirm" hidden>
+      <div class="rc-hd"><b id="rc-title">这个脚本会改动系统</b><span class="rc-lv" id="rc-lv">会改系统</span></div>
+      <ul class="rc-list" id="rc-list"></ul>
+      <div class="rc-row">
+        <span class="rc-tip">确认要跑的话，在下面输入 <b>yes</b>，再点「继续运行」：</span>
+        <input id="rc-input" autocomplete="off" spellcheck="false" placeholder="yes">
+        <button id="rc-go" type="button">继续运行</button>
+        <button id="rc-cancel" type="button" class="ghost">取消</button>
+      </div>
+    </div>
+    <div class="term">
+      <div class="term-bar"><i class="r"></i><i class="y"></i><i class="g"></i><span>运行输出</span><button id="term-kill" class="tkill" title="强制结束脚本" disabled>■ 终止</button><b id="term-cur">_</b></div>
+      <div class="logbox" id="log">// 运行结果会显示在这里</div>
+      <div id="priv-warn" class="priv-warn"></div>
+      <div class="term-input-line">
+        <span class="ti-prompt pr-none" id="term-prompt">-&gt;</span>
+        <input id="term-input" autocomplete="off" spellcheck="false"
+               placeholder="开窗后在这里应答脚本（回车发送）">
+      </div>
+    </div>
+    <details class="run-note">
+      <summary>说明</summary>
+      <p class="hint">内置的硬件自检、收集诊断脚本不用输密码，点一下就直接以最高权限运行。其它脚本要改动系统设置时才会在这里要密码：输入本机的系统账户密码，回车就行。用管理员账号进的是最高权限，用普通账号进的是普通权限；平时窗口是关着的，有脚本在跑时下面的输入栏用来回答脚本的提问。从外面拿来的脚本如果会改系统，会先把改动清单摆出来，输入 yes 才会跑；应用自己的安装包和只读诊断不用确认。</p>
+    </details>
+  </section>
+</main>
+
+<div id="toast" class="toast"></div>
+
+<!-- 脚本编辑弹窗 -->
+<div id="edit" class="modal">
+  <div class="modal-box">
+    <div class="modal-hd">
+      <b id="edit-name">脚本</b>
+      <span class="modal-meta" id="edit-size"></span>
+      <button class="ghost x cancel" title="关闭">✕</button>
+    </div>
+    <textarea id="edit-ta" spellcheck="false"></textarea>
+    <div class="btns">
+      <button id="edit-save">保存</button>
+      <button class="ghost cancel">取消</button>
+    </div>
+    <p class="hint">保存后覆盖写入原文件，立即生效（内置脚本同样落盘）。</p>
+  </div>
+</div>
+
+<script src="app.js?v=137"></script>
+<script src="cards.js?v=130"></script>
+<script src="update.js?v=2"></script>
+</body>
+</html>

@@ -1,0 +1,47 @@
+<style>
+/* 全部配色走主面板主题变量（--txt/--sub/--dim/--cy/--ok/--warn/--err/--stroke/--mono），
+   浅色主题由 html[data-theme="light"] 的变量自动接管，卡片里不再硬编码深色玻璃。 */
+.upd{display:block}
+.upd-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:2px 0 12px}
+.upd-top .pill{font:600 11px/1 var(--mono)}
+.upd-acts{display:flex;gap:9px;flex-wrap:wrap;margin-left:auto}
+.upd-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:900px){.upd-grid{grid-template-columns:1fr}}
+.upd-item{border:1px solid var(--stroke);border-radius:10px;padding:11px 13px;
+  background:rgba(255,255,255,.022);display:flex;flex-direction:column;gap:7px;min-width:0}
+html[data-theme="light"] .upd-item{background:rgba(10,40,70,.03)}
+.upd-item.hot{border-color:rgba(255,180,58,.4)}
+.upd-hd{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.upd-hd b{font:600 12.5px/1.3 var(--mono);color:var(--txt);letter-spacing:.03em}
+.upd-v{display:flex;align-items:baseline;gap:8px;font:11px/1.6 var(--mono);color:var(--sub)}
+.upd-v em{font-style:normal;color:var(--dim);min-width:30px}
+.upd-v b{color:var(--txt);font-weight:600;letter-spacing:.02em}
+.upd-v span{color:var(--dim)}
+.upd-item button{align-self:flex-start;margin-top:4px;padding:5px 12px;font-size:12px}
+.upd-note{margin:0;font:10.5px/1.65 var(--mono);color:var(--dim);overflow-wrap:anywhere}
+.upd .pill.errp{color:var(--err);border-color:rgba(255,74,99,.34)}
+.upd .pill.errp::before{background:var(--err);box-shadow:0 0 8px var(--err)}
+.upd .pill.quiet{color:var(--sub);border-color:var(--stroke)}
+.upd .pill.quiet::before{background:var(--dim);box-shadow:none}
+.upd-bar{height:5px;border-radius:4px;background:rgba(140,190,235,.16);overflow:hidden;margin:12px 0 0}
+.upd-bar i{display:block;height:100%;width:0;background:var(--cy);transition:width .35s}
+.upd .hint.bad b{color:var(--err)}
+</style>
+<div class="upd" data-cid="update">
+  <div class="upd-top">
+    <span class="pill quiet" data-upd="state">自动检查未启用</span>
+    <span class="hint" style="margin:0" data-upd="next"></span>
+    <div class="upd-acts">
+      <button type="button" data-upd="enable" style="display:none">启用自动检查</button>
+      <button type="button" data-upd="disable" style="display:none">停用</button>
+      <button type="button" class="ghost" data-upd="check" style="display:none">立即检查</button>
+    </div>
+  </div>
+
+  <div class="upd-grid" data-upd="grid" style="display:none"></div>
+
+  <div class="upd-bar" data-upd="barwrap" style="display:none"><i data-upd="bar"></i></div>
+  <p class="hint" data-upd="foot">
+    <b>说明</b>　启用后每 24 小时检查一次、开机 5 分钟后也查一次；三块各自显示版本与是否有更新。
+  </p>
+</div>

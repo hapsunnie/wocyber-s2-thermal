@@ -1,0 +1,6 @@
+# 打包产物不进源码目录：产物统一放仓库根的 pkg/ 与 pkg/Previous_Versions/
+install/*.run
+tools/s2upcheck/*.run
+
+# 私钥绝不进仓库：拿到它就能给任何设备推任意载荷
+*.key

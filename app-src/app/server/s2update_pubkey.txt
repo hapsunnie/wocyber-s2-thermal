@@ -1,0 +1,3 @@
+# S2 硬件管家 更新清单验签公钥（ed25519，由 publish/sign_manifest.py --keygen 生成）
+# 对应私钥只在本机，切勿提交；换公钥必须随应用包发布一次
+0b7bdbce68b168b21a86d8957611199d6e3d9f48e731795c699d1a18520f2be8

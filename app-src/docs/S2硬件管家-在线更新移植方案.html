@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>S2 硬件管家 · 在线更新机制移植方案</title>
+<style>
+  :root{--bg:#0f1216;--card:#161b21;--line:#242c36;--tx:#e6ebf1;--dim:#96a2b0;--blue:#4d8dff;--green:#39c07a;--red:#ff7b7b;--amber:#f0b44c}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.7 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+  .wrap{max-width:1080px;margin:0 auto;padding:40px 24px 80px}
+  h1{font-size:26px;margin:0 0 6px;letter-spacing:.5px}
+  .sub{color:var(--dim);font-size:13px;margin-bottom:28px}
+  h2{font-size:19px;margin:38px 0 12px;padding-left:10px;border-left:3px solid var(--blue)}
+  h3{font-size:15px;margin:24px 0 8px;color:#cfe0ff}
+  p{margin:10px 0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin:14px 0}
+  .lead{border-color:#2b4a7a;background:linear-gradient(180deg,#16202e,#141a21)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px}
+  .kpi{background:#12171d;border:1px solid var(--line);border-radius:10px;padding:14px}
+  .kpi b{display:block;font-size:20px;color:#fff;margin-bottom:4px}
+  .kpi span{color:var(--dim);font-size:12px}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:13.5px}
+  th,td{border:1px solid var(--line);padding:9px 11px;text-align:left;vertical-align:top}
+  th{background:#11161c;color:#c8d6e6;font-weight:600}
+  code{background:#0b0f13;border:1px solid #222a33;padding:1px 6px;border-radius:5px;font:13px/1.4 ui-monospace,Consolas,monospace;color:#9fd0ff}
+  pre{background:#0b0f13;border:1px solid #222a33;border-radius:10px;padding:14px 16px;overflow:auto;font:13px/1.6 ui-monospace,Consolas,monospace;color:#c9e3ff}
+  ul,ol{margin:8px 0 8px 22px;padding:0}
+  li{margin:5px 0}
+  .tag{display:inline-block;font-size:12px;padding:1px 8px;border-radius:20px;margin-right:6px}
+  .t-ok{background:rgba(57,192,122,.14);color:var(--green);border:1px solid rgba(57,192,122,.35)}
+  .t-no{background:rgba(240,180,76,.12);color:var(--amber);border:1px solid rgba(240,180,76,.35)}
+  .t-info{background:rgba(77,141,255,.13);color:#8ab4ff;border:1px solid rgba(77,141,255,.35)}
+  .flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:14px 0}
+  .step{background:#12171d;border:1px solid var(--line);border-radius:9px;padding:9px 12px;font-size:13px}
+  .arrow{color:#4a5a6b}
+  .dim{color:var(--dim)}
+  .warn{border-left:3px solid var(--amber);background:rgba(240,180,76,.06);padding:12px 16px;border-radius:0 8px 8px 0;margin:12px 0}
+  .danger{border-left:3px solid var(--red);background:rgba(255,123,123,.06);padding:12px 16px;border-radius:0 8px 8px 0;margin:12px 0}
+  .ok{border-left:3px solid var(--green);background:rgba(57,192,122,.06);padding:12px 16px;border-radius:0 8px 8px 0;margin:12px 0}
+  .mono{font-family:ui-monospace,Consolas,monospace}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>S2 硬件管家 · 在线更新机制移植方案</h1>
+<div class="sub">s2hwctl 2.0.5 基线 · 更新模块版本 s2update-1.0.0 · 2026-12-19</div>
+
+<div class="card lead">
+  <p><b>结论：可以做，代码已经写完并跑通了。</b>在 s2hwctl 里内置一个只依赖 Python 标准库的更新模块，
+  适配器把「版本清单 → 提示 → 下载 → 校验 → 备份 → 覆盖 → 重启」串成一条链；
+  发布新版本只要上传两个文件（包 + 清单），用户打开管家就会看到提示，点一下即完成在线升级。
+  更新只覆盖代码目录，<code>/vol1</code> 数据盘、<code>etc</code> 配置、<code>var</code> 用户数据一概不碰；
+  任何一步失败自动回滚并重启。</p>
+</div>
+
+<div class="grid">
+  <div class="kpi"><b>0</b><span>新增第三方依赖（Python 标准库 + tar/rsync）</span></div>
+  <div class="kpi"><b>3</b><span>后端接口：check / apply / status</span></div>
+  <div class="kpi"><b>2</b><span>发布物：<span class="mono">s2hw-update-&lt;ver&gt;.tar.gz</span> + <span class="mono">latest.json</span></span></div>
+  <div class="kpi"><b>1</b><span>用户动作：点「立即更新」</span></div>
+</div>
+
+<h2>一、用户看到的四步</h2>
+<div class="flow">
+  <div class="step">① 打开管家</div><span class="arrow">→</span>
+  <div class="step">② 右下角弹出「发现新版本 v2.0.6」</div><span class="arrow">→</span>
+  <div class="step">③ 点「立即更新」，弹窗显示进度条</div><span class="arrow">→</span>
+  <div class="step">④ 完成后页面自动刷新到新版本</div>
+</div>
+<p>不想现在升级可以点「稍后」；不想被反复打扰可以点「跳过此版本」（记录在浏览器 localStorage，换版本会重新提示）。
+左下角常驻 <code>v2.0.5 · 检查更新</code> 胶囊，随时可手动查一次。</p>
+
+<h2>二、整体结构</h2>
+<pre>
+发布侧（你的电脑 / CI）                     客户端（S2 NAS）
+┌───────────────────────────┐              ┌──────────────────────────────┐
+│ publish/build_update.py   │              │ server/s2update.py           │
+│  打包 → sha256 → latest.json│  HTTPS 拉取  │  /api/update/check  (清单+缓存)│
+└─────────────┬─────────────┘              │  /api/update/apply  (落 job)  │
+              │                            │  /api/update/status (读状态)  │
+              ▼                            └──────────────┬───────────────┘
+   GitHub Release / Gitee / 对象存储                        │ 独立会话拉起
+   latest.json + s2hw-update-X.tar.gz                      ▼
+                                            ┌──────────────────────────────┐
+                                            │ server/s2update_apply.py      │
+                                            │ 下载→sha256→解包→py预检        │
+                                            │ →备份→rsync→守护→重启→健康检查 │
+                                            │ 失败：回滚 + 重启 + 状态=failed│
+                                            └──────────────┬───────────────┘
+                                                           ▼
+                                            public/update.js（提示条 / 弹窗 / 轮询）
+</pre>
+
+<h3>与 XXNAS 工具箱那套的对照</h3>
+<table>
+  <tr><th>环节</th><th>xxnastool 的做法</th><th>本方案的改进</th></tr>
+  <tr><td>版本发现</td><td>远端 <code>remote_config</code> JSON</td><td>同样只拉一个小 JSON，但带 <code>sha256 / size / min_from / notes</code>，且支持多镜像按序回退</td></tr>
+  <tr><td>安装</td><td><code>update_tool.sh</code> 用 curl 下 tar.gz，解包后覆盖 <code>config/server/ui/www</code></td><td>下载与安装拆成两段，安装前先 <b>py_compile 预检</b>，坏包根本落不到盘上</td></tr>
+  <tr><td>完整性</td><td>无校验</td><td>清单里带 sha256，逐字节校验，不符直接判失败</td></tr>
+  <tr><td>回滚</td><td>无</td><td>覆盖前先 tar 备份整份代码目录，失败自动还原并重启，保留最近 2 份</td></tr>
+  <tr><td>生效</td><td><code>appcenter-cli stop/start</code></td><td>沿用应用自带的 <code>cmd/main stop|start</code>（与 <code>/api/restart</code> 同一路径），重启后主动探测 HTTP 是否活着</td></tr>
+</table>
+
+<h2>三、文件清单</h2>
+<table>
+  <tr><th>文件</th><th>大小</th><th>职责</th></tr>
+  <tr><td><code>server/s2update.py</code></td><td>18.1 KB</td><td>读版本/配置、拉清单（多镜像、6 小时缓存、4 秒超时）、三线版本比对（应用 / 基础包 / 自愈包）、建更新任务、四个 HTTP 接口</td></tr>
+  <tr><td><code>server/s2update_apply.py</code></td><td>26.5 KB</td><td>执行器：应用段（解包/预检/备份/rsync/重启/回滚）+ 基础包段（--check/--status/--apply 与旧版回退）+ 自愈段（落点备份、--mode 收敛、--status 挡回、落点还原）</td></tr>
+  <tr><td><code>server/public/update.js</code></td><td>15.9 KB</td><td>前端提示条 / 更新弹窗（并列展示多个载荷）/ 进度轮询 / 跳过版本 / 「重启生效」按钮 / 常驻胶囊，样式自带，不改 <code>app.js</code></td></tr>
+  <tr><td><code>server/server.py</code></td><td>90.2 KB</td><td>原文件 +3 处：<code>import s2update</code>、GET/POST 各一处 <code>/api/update/*</code> 分派</td></tr>
+  <tr><td><code>server/public/index.html</code></td><td>22.4 KB</td><td>原文件 +1 行：<code>&lt;script src="update.js?v=1"&gt;</code></td></tr>
+  <tr><td><code>server/VERSION</code></td><td>6 B</td><td>版本唯一真源（首次写入 <code>2.0.5</code>），缺失时回退读应用 manifest</td></tr>
+  <tr><td><code>server/ed25519.py</code></td><td>5.2 KB</td><td>纯 Python ed25519（只依赖 hashlib），RFC 8032 两组官方向量逐字节通过</td></tr>
+  <tr><td><code>server/s2update_pubkey.txt</code></td><td>0.3 KB</td><td>更新清单验签公钥（ed25519），随应用包发布</td></tr>
+  <tr><td><code>publish/build_update.py</code></td><td>10.3 KB</td><td>打更新包 + 生成并签名 latest.json，Windows/Linux 都能跑</td></tr>
+  <tr><td><code>publish/sign_manifest.py</code></td><td>4.5 KB</td><td>密钥生成 / 清单签名 / 验签复核；<code>--keygen</code> 一次生成私钥与内置公钥</td></tr>
+  <tr><td><code>publish/keys/s2update.key</code></td><td>—</td><td><b>私钥，绝不进仓库</b>（<code>.gitignore</code> 已排除）。丢了只能重新签发并让设备装一次新公钥</td></tr>
+  <tr><td><code>install/install-online-update.sh</code></td><td>5.6 KB</td><td>一次性把上述能力铺进已装好的 2.0.5，带 dry-run / 备份 / 自检 / 自动回滚</td></tr>
+  <tr><td><code>publish/update.conf.example</code></td><td>—</td><td>更新源配置样例（落到 <code>/vol1/@appconf/s2hwctl/update.conf</code>）</td></tr>
+</table>
+
+<h2>四、接口契约</h2>
+<table>
+  <tr><th>接口</th><th>方法</th><th>入参 / 出参</th></tr>
+  <tr><td><code>/api/update/check</code></td><td>GET</td><td><code>?force=1</code> 绕过缓存。返回 <code>{ok,signed,current,latest,has_update,notes,size,sha256,published,min_from,too_old,source,system:{…},heal:{…}}</code></td></tr>
+  <tr><td><code>/api/update/status</code></td><td>GET</td><td>返回 <code>{ok,data:{state,msg,pct,version,from,ts,running,current,phase,has_system,sys_version,has_heal,heal_version,reboot_required}}</code>，<code>state</code> 取值见下</td></tr>
+  <tr><td><code>/api/update/apply</code></td><td>POST</td><td>body <code>{"confirm":"UPDATE","version":"2.0.7","system_version":"1.0.9","heal_version":"2.0.3"}</code>，只推送某一段时其余字段省略；秒回 <code>{ok,msg}</code>，真正的升级在独立会话里跑</td></tr>
+  <tr><td><code>/api/update/reboot</code></td><td>POST</td><td>body <code>{"confirm":"REBOOT"}</code>；只在 <code>reboot_required</code> 为真且无进行中任务时接受，2 秒后重启</td></tr>
+</table>
+<p class="dim">状态机：<code>starting → downloading → verifying → extracting → backing_up → applying → restarting → done</code>，任一步失败转 <code>failed</code>。
+请求仍走原有 <code>_lan_denied()</code> 内网限制与 <code>_auth_level()</code>。</p>
+
+<h3>latest.json 示例</h3>
+<pre>{
+  "schema": 1,
+  "app": "s2hwctl",
+  "version": "2.0.6",
+  "min_from": "2.0.5",
+  "published": "2026-12-20 10:00",
+  "notes": "风扇曲线支持按盘位单独设置；修复关机音效偶发不响",
+  "size": 1834201,
+  "sha256": "…",
+  "url": "s2hw-update-2.0.6.tar.gz",
+  "mirrors": ["https://gitee.com/…/s2hw-update-2.0.6.tar.gz"]
+}</pre>
+<p class="dim"><code>url</code> 写相对文件名即可——客户端按清单所在地址自动拼绝对路径，换 CDN 不用改清单。</p>
+
+<h2>五、发布流程（以后每版就这三步）</h2>
+<pre># 1) 改代码，版本号只改一处
+echo 2.0.6 > server/VERSION
+
+# 2) 打包（版本号写进包内 VERSION，自动算 sha256）
+python publish/build_update.py ^
+  --src . --version 2.0.6 ^
+  --notes-file notes-2.0.6.txt ^
+  --base-url https://github.com/hapsunnie/wocyber-s2-thermal/releases/download/v2.0.6/ ^
+  --out dist
+
+# 3) 把 dist/ 里的两个文件传到同一目录（Release / Gitee / 对象存储），完事</pre>
+<p>已装应用的机器下次打开管家就会提示。<b>不需要重装 fpk，也不需要动应用中心。</b></p>
+
+<h2>六、安全与边界</h2>
+<div class="ok">
+  <ul>
+    <li><b>只写代码目录</b>：<code>server/ agent/ power/ ui/</code> 用 <code>rsync --delete</code> 覆盖，<code>scripts/ cards/ modules/</code> 只增量不动用户改动；<code>etc/</code>（settings.conf、update.conf）与 <code>var/</code>（用户脚本、日志、作业）永不进入包、永不被覆盖。</li>
+    <li><b>先验后写</b>：sha256 不符 / 包内出现绝对路径、<code>..</code>、符号链接 / 缺 <code>server/server.py</code> / py 编译不过 —— 任一命中都在「备份」之前中止，磁盘零改动。</li>
+    <li><b>失败可回滚</b>：覆盖前把整份代码目录压成 <code>var/update/backup-&lt;旧版本&gt;-&lt;时间&gt;.tar.gz</code>，失败自动解回并重启；只保留最近 2 份。</li>
+    <li><b>重启后自检</b>：重启后轮询 <code>127.0.0.1:18899/api/update/status</code>，25 秒不活即判失败并回滚。</li>
+    <li><b>并发保护</b>：<code>var/update/lock</code> 目录原子占锁，重复点击/并发请求直接拒绝；超过 30 分钟的残留锁自动清理。</li>
+    <li><b>版本护栏</b>：只允许「远端版本 &gt; 本地版本」；<code>min_from</code> 不满足时提示先装完整 fpk，不允许跳。</li>
+  </ul>
+</div>
+<div class="warn">
+  <p><b>三个需要你拍板的点</b></p>
+  <ol>
+    <li><b>更新包托管在哪</b>：现阶段默认走你已有的 GitHub Release（<code>releases/latest/download/latest.json</code>），零额外基建，先跑通链路。
+    国内下载慢是已知问题，Gitee 镜像已建好（见第九节），客户端默认源已改为 Gitee 优先、GitHub 兜底，无需再动代码。</li>
+    <li><b>允不允许更新器动硬件守护</b>：包里带 <code>agent/s2hw-daemon.py</code> 且内容变化时，会同步到 <code>/usr/local/bin/s2hw-daemon</code> 并重启 <code>s2hw-daemon.service</code>（只在当前 active 时重启）。这关系到灯和风扇的交接，确认可以这样做，还是只更新 Web 侧、守护仍随 fpk 走？</li>
+    <li><b>要不要改应用中心显示的版本</b>：<code>/var/apps/s2hwctl/manifest</code> 里的 version 目前不动，应用中心仍显示 2.0.5，管家页脚显示在线版本。改了能在应用中心看到新号，但有被 appcenter 覆盖的风险，建议先不动。</li>
+  </ol>
+</div>
+
+<h2>七、验证记录</h2>
+<table>
+  <tr><th>项目</th><th>环境</th><th>结果</th></tr>
+  <tr><td>三个 py 文件编译</td><td>本机 Python 3.13 / 云主机 3.12</td><td><span class="tag t-ok">通过</span></td></tr>
+  <tr><td>build_update.py 打包 + 清单生成</td><td>Windows &amp; Linux</td><td><span class="tag t-ok">通过</span>（包内 VERSION 被正确改写，sha256/size 对得上）</td></tr>
+  <tr><td>check() 拉清单、版本比对、缓存命中</td><td>本机模拟 HTTP 源</td><td><span class="tag t-ok">通过</span>（2.0.5→2.0.6 判定 has_update；二次请求命中缓存）</td></tr>
+  <tr><td>apply 成功路径（下载→校验→解包→备份→rsync→重启→健康检查）</td><td>云主机 Linux + 假应用根目录</td><td><span class="tag t-ok">通过</span>（VERSION/文件/新增文件全部就位，服务恢复 200，状态 done）</td></tr>
+  <tr><td>apply 失败回滚（注入 rsync 失败）</td><td>云主机</td><td><span class="tag t-ok">通过</span>（备份成功→写入失败→自动还原到 2.0.6→重启→状态 failed）</td></tr>
+  <tr><td>坏包拦截（py 预检不过）</td><td>云主机</td><td><span class="tag t-ok">通过</span>（在备份之前中止，提示「未写入任何文件」）</td></tr>
+  <tr><td>S2 真机安装与升级</td><td>251</td><td><span class="tag t-no">未执行</span>（按你的规矩，NAS 零写入，等你点头）</td></tr>
+</table>
+
+<h2>八、装到 251 的步骤</h2>
+<pre># 0) 先把整个 s2hw-update 目录 scp 到 NAS 的 /tmp
+#    scp -r s2hw-update admin@192.168.1.251:/tmp/
+
+# 1) 只看不动
+bash /tmp/s2hw-update/install/install-online-update.sh --dry-run
+
+# 2) 确认后安装（会自动备份、重启、探活，失败自动回滚）
+bash /tmp/s2hw-update/install/install-online-update.sh --yes
+
+# 3) 浏览器打开管家，左下角出现「v2.0.5 · 检查更新」
+curl -s http://127.0.0.1:18899/api/update/check | head -c 400
+
+# 回滚（任何时候）
+bash /tmp/s2hw-update/install/install-online-update.sh --restore /vol1/@appdata/s2hwctl/update/install-&lt;时间戳&gt;</pre>
+<div class="danger">
+  <p><b>注意</b>：第 2 步会写 <code>/vol1/@appcenter/s2hwctl</code>（应用代码）与 <code>/vol1/@appdata/s2hwctl/update</code>（状态与备份），
+  并重启 s2hwctl 服务（约 3~5 秒管家页面不可用）。不会碰 <code>/vol1</code> 其它目录、不碰 eMMC 引导、不碰硬件守护（安装器不发守护）。
+  需要你先明确同意再执行。</p>
+</div>
+
+<h2>九、更新包托管：三条路，按现状选</h2>
+<table>
+  <tr><th>方案</th><th>代价</th><th>国内速度</th><th>适用</th></tr>
+  <tr><td><b>GitHub Release</b>（当前默认）</td><td>无，仓库已有</td><td>慢/偶发不通</td><td>先跑通链路、内测、自用</td></tr>
+  <tr><td><b>Gitee 镜像仓库</b>（推荐下一步）</td><td>5 分钟建仓 + 每次发版推一次</td><td>快</td><td>面向用户正式发布</td></tr>
+  <tr><td><b>对象存储</b>（OSS / COS / R2）</td><td>几元/月 或免费额度，要配一次</td><td>最快最稳</td><td>用户量大、要统计下载</td></tr>
+</table>
+
+<h3>Gitee 镜像已配置（2026-12-19）</h3>
+<pre>Gitee 仓库：https://gitee.com/hapsunnie/wocyber-s2-thermal （公开，默认分支 main）
+镜像方向：Pull（GitHub → Gitee 单向自动同步分支/标签/提交）
+授权方式：GitHub 私人令牌（repo + admin:repo_hook），Gitee 侧自动在 GitHub 建 webhook，push 后约 5 分钟内同步
+首次同步：请求 10:29:15 → 完成 10:29:22，61 个提交全部落地，分支名 main
+raw 实测：https://gitee.com/hapsunnie/wocyber-s2-thermal/raw/main/SHA256SUMS.txt → 200 / 3188 B</pre>
+<p><b>发版只维护一处</b>：把 <code>update/latest.json</code> 与 <code>update/s2hw-update-&lt;ver&gt;.tar.gz</code>（<code>build_update.py --out update</code> 直接产出，<code>--base-url</code> 留空走相对路径）提交到 GitHub 仓的 <code>update/</code> 目录并 push，Gitee 自动跟上，不需要在 Gitee 上手动提交任何东西。
+镜像只同步 git 内容，不认 Release 附件，所以<b>发布物必须进仓库</b>，Release 附件只作备份留存。</p>
+<p class="dim">清单里 <code>url</code> 写的是相对文件名，客户端会按「清单实际来源」拼路径，所以同一份 latest.json 放 GitHub 和 Gitee 都成立，不用各维护一套。
+多源按顺序回退，前面的 4 秒超时/404 才走下一个；检查结果缓存 6 小时，不会每次开页面都去撞墙。</p>
+
+<h2>十、一条通道承载三类载荷：应用 / 基础包（含 dtb）/ 自愈包</h2>
+<p>管家只做三件事：<b>发现新版本、提示、按各包自己的接口把它装上</b>。基础包与自愈包都<b>不进应用包、不进 fpk</b>，而是作为独立文件放在 <code>update/</code> 目录，由清单引用。同一个 <code>latest.json</code> 可以只带其中任意一段、也可以三段并列，用户点一次「立即更新」按 app → 基础包 → 自愈包 顺序执行。</p>
+
+<h3>清单格式（三段，全部可选）</h3>
+<pre>"version": "2.0.7", "url": "s2hw-update-2.0.7.tar.gz", "sha256": "…",
+"system": {                       ← 基础包：承载 dtb、fnEnv 的 fdtfile、board.json、scsi 单元
+  "type": "s2-base-pkg", "version": "1.0.9",
+  "url": "s2-base-pkg-1.0.9.run", "sha256": "…", "size": 45296,
+  "min_from": "1.0.6", "reboot": true
+},
+"heal": {                         ← 自愈包：只做档位收敛，不含 dtb / fdtfile
+  "type": "s2-heal", "version": "2.0.3",
+  "url": "S2自愈-2.0.3.run", "sha256": "…", "size": 13455,
+  "min_from": "", "mode": ""      ← mode 留空 = 沿用设备当前档位 a/b/c
+}</pre>
+<p>发布侧一行搞定：<code>build_update.py --src app --version 2.0.7 --out update --system-pkg s2-base-pkg-1.0.9.run --system-reboot --heal-pkg S2自愈-2.0.3.run</code>，两个包会被复制进 <code>update/</code> 并算好 sha256。</p>
+
+<h3>依赖关系：dtb 走基础包，不走自愈包</h3>
+<p>基础包自己的清单里有 <b>dtb copy + <code>fnEnv.txt</code> 的 <code>fdtfile=</code> + board.json + rtc conf + scsi-rescan.service</b>，而自愈包刻意做成「与 base 版本脱敏」——它只认 <code>/var/lib/s2-ref/active/manifest.json</code>，回写一律调库内基础包安装器。所以：<b>dtb 补丁 = 基础包新版本</b>，自愈包换代时 base 不用重发，两者互不绑定。</p>
+
+<h3>三个载荷的执行方式</h3>
+<table>
+  <tr><th>载荷</th><th>校验与落地</th><th>失败处理</th></tr>
+  <tr><td>应用层（0~70%）</td><td>sha256 → 安全解包 → py 预检 → tar 备份 → rsync → 守护更新 → <code>cmd/main stop|start</code> → 25s 探活</td><td>tar 解回并重启，状态 <code>已回滚到 vX</code>；未写入任何文件则直接报「未写入」</td></tr>
+  <tr><td>基础包（70~85%）</td><td>sha256 → <code>--check</code> 包体自验 → <code>--status</code> 装前 → <code>--apply</code> → <code>--status</code> 装后必须为 0</td><td>用参考库里低于目标版本的上一版安装器 <code>--apply</code> 还原，标记需重启确认</td></tr>
+  <tr><td>自愈包（85~100%）</td><td>sha256 → <code>--check</code> → 备份自愈落点（引擎 + <code>/etc/systemd/system/s2-heal-*</code>）→ <code>--mode=&lt;当前档位&gt;</code> 收敛 → <code>--status</code> 解析「当前模式」必须等于目标档、且无 <code>✘</code> 缺件</td><td>解回落点备份 + daemon-reload + 按原档位重新 enable/restart，状态 <code>已还原到 X 档</code></td></tr>
+</table>
+<p class="dim">版本探测：基础包从 <code>/var/lib/s2-ref/s2-base-pkg-&lt;ver&gt;.run</code> 文件名反推；自愈包从 <code>/usr/local/sbin/s2-heal.sh</code> 头部「· X.Y.Z 合一包」反推；都不额外造状态文件。自愈包<i>升档不降档</i>：升级时目标档位取清单 <code>mode</code>，留空则沿用设备当前档位，绝不会因为一次更新把 C 档用户悄悄退回 A 档；设备上还没装自愈（none）且清单没写 <code>mode</code> 时，该段只<b>跳过并记录</b>，不算失败。</p>
+
+<h3>硬件守护的更新护栏（C 方案，已定）</h3>
+<p>应用包里的 <code>agent/s2hw-daemon.py</code> 与 <code>/usr/local/bin/s2hw-daemon</code> 内容不同时，更新器会同步它——这是唯一「写应用目录之外并重启 root 服务」的动作，所以加了四道约束：</p>
+<table>
+  <tr><th>环节</th><th>做法</th><th>失败时</th></tr>
+  <tr><td>① 是否要动</td><td>逐字节比较应用内副本与 <code>/usr/local/bin/s2hw-daemon</code>，相同则完全跳过（不写、不 reload、不重启）</td><td>—</td></tr>
+  <tr><td>② 换之前</td><td><code>py_compile</code> 预检新文件</td><td>直接抛错，系统里一个字节都没改</td></tr>
+  <tr><td>③ 换 + 重启</td><td>备份旧二进制到 <code>var/update/daemon-prev-&lt;ts&gt;</code>，替换、<code>daemon-reload</code>，仅当原本 active 才 restart</td><td>—</td></tr>
+  <tr><td>④ 装后确认</td><td>8 秒内必须回到 <code>active</code>，再等 3 秒仍 active（防崩溃循环）</td><td>换回旧二进制 + reload + restart，日志写「已回滚守护」；无旧版本可回滚则明示需手工检查</td></tr>
+</table>
+<p class="dim">原本 inactive 的守护只替换文件、不重启、不做存活确认——不替用户把服务拉起来。四个分支已用模拟 systemd 做过回归：同内容跳过、重启成功、重启失败回滚、语法错误拦截、未运行不重启。</p>
+
+<h3>重启始终由人点</h3>
+<p>基础包落地后状态写 <code>reboot_required: true</code>，界面出现「更新已完成，基础包需重启后生效」+「立即重启设备」按钮，点了才 <code>POST /api/update/reboot {"confirm":"REBOOT"}</code>。自愈包是纯 systemd 收敛，<b>不需要重启</b>（<code>reboot: false</code>）。</p>
+
+<div class="ok">
+  <p><b>签名已落地（s2update 1.1.0 · 2026-12-19）</b></p>
+  <p>清单 ed25519 签名 + 载荷类型白名单已实现并实测：篡改清单被整份拒绝、未签名清单只能推应用层、未知 <code>type</code> 直接丢弃。细节见下一节。</p>
+</div>
+
+<h2>十一、清单签名（ed25519）与白名单</h2>
+<p>sha256 只能证明"文件没传坏"，证明不了"这份清单是我发的"。签名补上的是后者：<b>拿不到私钥就推不动任何一台设备</b>。</p>
+
+<h3>密钥怎么放</h3>
+<table>
+  <tr><th>东西</th><th>位置</th><th>规矩</th></tr>
+  <tr><td>私钥（32 字节种子，hex）</td><td><code>publish/keys/s2update.key</code></td><td>只在本机；<code>publish/keys/.gitignore</code> 已排除 <code>*.key</code>。<b>丢了只能重新生成，并让所有设备装一次带新公钥的包。</b></td></tr>
+  <tr><td>公钥（32 字节，hex）</td><td><code>app/server/s2update_pubkey.txt</code></td><td>随应用包发布，设备内置。换公钥 = 发一版应用。</td></tr>
+</table>
+<pre>python publish\sign_manifest.py --keygen          # 首次：生成密钥对，打印公钥指纹
+python publish\sign_manifest.py --manifest update\latest.json      # 单独补签
+python publish\sign_manifest.py --manifest update\latest.json --verify   # 复核</pre>
+<p>现在的公钥指纹是 <code>0b7bdbce68b168b2…520f2be8</code>。<code>build_update.py</code> 检测到私钥存在就<b>自动签名</b>，正常发版不用手动跑签名；只有本地联调才加 <code>--no-sign</code>。</p>
+
+<h3>签的是什么</h3>
+<p>清单去掉 <code>sig</code> / <code>sig_alg</code> 两个字段后，按 key 排序、<code>separators=(",",":")</code> 的紧凑 JSON（UTF-8），签它，签名 base64 后写回 <code>sig</code>。发布端与设备端调的是同一个函数 <code>s2update.sig_payload()</code>，不存在"两边序列化不一致导致永远验不过"的问题。</p>
+
+<h3>设备端三种情况</h3>
+<table>
+  <tr><th>设备状态</th><th>应用层</th><th>系统载荷（基础包 / 自愈包）</th></tr>
+  <tr><td>有公钥 + 签名有效</td><td>允许</td><td>允许（还要过类型白名单与 <code>min_from</code>）</td></tr>
+  <tr><td>有公钥 + 签名缺失 / 被篡改 / 算法不符</td><td colspan="2"><b>整份清单不采用</b>：跳到下一个源；所有源都不过 → 报「检查更新失败」，并在 <code>errors</code> 里写明「清单签名校验失败」</td></tr>
+  <tr><td>公钥文件缺失或格式不对</td><td>允许（可回滚）</td><td><b>一律拒绝</b>，提示「清单未签名，已拒绝该系统载荷」</td></tr>
+</table>
+<p>这是刻意做的降级方向：公钥意外丢了不至于让设备彻底不能再更新，但<b>系统区绝不会在无签名的情况下被写</b>。执行器里还有第二道：<code>job["signed"]</code> 为假时，<code>s2update_apply.py</code> 直接拒绝执行任何系统载荷。</p>
+
+<h3>白名单</h3>
+<p>清单里的 <code>type</code> 只接受 <code>s2-base-pkg</code> 与 <code>s2-heal</code>。写成别的（例如 <code>shell</code>、<code>custom</code>）会被丢弃并标注「未知载荷类型」，不会出现"清单指定一个 url + 一段命令，设备照做"的口子。</p>
+
+<h3>实测记录</h3>
+<table>
+  <tr><th>用例</th><th>结果</th></tr>
+  <tr><td>ed25519 实现 vs RFC 8032 两组官方向量（空消息 / 单字节 0x72）</td><td>公钥、签名、验签三项全部逐字节一致</td></tr>
+  <tr><td>单次验签耗时（x86，纯 Python）</td><td>约 6 ms；ARM 上预估 &lt; 50 ms，且检查结果缓存 6 小时</td></tr>
+  <tr><td>正常签名清单</td><td><code>ok=true signed=true</code>，基础包与自愈包均可用</td></tr>
+  <tr><td>改一个字的清单（签名不变）</td><td>整份拒绝，错误：「清单签名校验失败」</td></tr>
+  <tr><td>删掉 sig 字段</td><td>整份拒绝，错误：「清单缺少签名」</td></tr>
+  <tr><td>公钥缺失 + 带系统载荷的清单</td><td>应用层可更新；基础包/自愈包均 <code>available=false</code> 并给出原因</td></tr>
+  <tr><td>把 <code>heal.type</code> 改成 <code>shell</code></td><td>丢弃，提示「未知载荷类型 shell，已拒绝（白名单：s2-base-pkg/s2-heal）」</td></tr>
+</table>
+
+<h2>十二、后续可加（现在没做，避免一次上太多）</h2>
+<ul>
+  <li><b>灰度</b>：清单里加 <code>rollout: 10</code>，客户端用机器 ID 取模决定是否提示，先放 10% 试水。</li>
+  <li><b>差分包</b>：现在整包约 1~3 MB，等体积上去了再做 bsdiff。</li>
+  <li><b>清单签名</b>：已列入启用系统/自愈载荷的前置条件（见第十节末尾），不是"以后可加"。</li>
+  <li><b>更新历史</b>：<code>var/update/history.json</code> 记录每次成功/失败，管家「关于」页展示。</li>
+</ul>
+
+<p class="dim" style="margin-top:36px">文件位置：<span class="mono">D:\S2项目\Tools\S2硬件管家\</span>（app/ 源码 + publish/ 打包器 + update/ 发布物）　·　源码基线取自 S2 真机 s2hwctl 2.0.5（server.py 92040 B / index.html 22877 B），除声明的新增点外未改动原有逻辑。</p>
+
+</div>
+</body>
+</html>

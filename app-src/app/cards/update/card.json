@@ -1,0 +1,14 @@
+{
+  "id": "update",
+  "title": "在线升级",
+  "subclass": "update",
+  "category": "display",
+  "span": 12,
+  "presentation": "tabs",
+  "control": false,
+  "version": "1.0.9",
+  "auto_update": true,
+  "author": "hapsunnie",
+  "desc": "在线检查与升级：基础包、自愈包、S2 硬件管家本体三段。启用后驻留每日检查（每 24 小时 + 开机 5 分钟各一次），有新版就在这里逐段显示并可单独更新。",
+  "ops": ["status", "enable", "disable", "check", "update"]
+}

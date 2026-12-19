@@ -1,0 +1,7 @@
+{
+    "defaults": {
+        "run-as": "root"
+    },
+    "username": "s2hwctl",
+    "groupname": "s2hwctl"
+}
