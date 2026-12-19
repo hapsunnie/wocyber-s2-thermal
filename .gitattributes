@@ -3,3 +3,4 @@
 *.fpk binary
 *.run binary
 *.dtb binary
+*.tar.gz binary
