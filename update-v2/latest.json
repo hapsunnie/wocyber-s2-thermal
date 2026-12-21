@@ -17,7 +17,8 @@
     "size": 48587,
     "sha256": "d2405065ce8ecff50a162e9c963b0b1fa31106a43665f3eab6a5b505fa20df58",
     "min_from": "",
-    "reboot": true
+    "reboot": true,
+    "notes": "温控引擎新增 85 ℃ 起的分级热降频：85/88/90/92 ℃ 对应 1.6/1.1/0.8/0.4 GHz，降到 82 ℃ 以下自动回满频。配套 s2-thermal-cap-guard 每 30 s 巡检，引擎心跳异常时自动把频率上限还回去，避免频率被压低后卡住。DTB 与 fdtfile 绑定均不变。"
   },
   "heal": {
     "type": "s2-heal",
@@ -30,5 +31,5 @@
     "reboot": false
   },
   "sig_alg": "ed25519",
-  "sig": "Zv7hfGhbdfHtZ+OEZ5vGQnqkrFQxuFzo9oTenip9QuJ1Bd9HXBY/JHnvHbXVzi0c1FwPOjl9Ag8UtqDFCB0JCg=="
+  "sig": "qQdcK0YFrSyAjxB2TFVYvaEkPNGyb8+wAul+3TXWVoT2/7IxOYmNcYrfFBL6GdzlLu0xkSv09g6/40cRqLLkCw=="
 }
