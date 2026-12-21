@@ -312,22 +312,9 @@ def cpu_temp():
     return max(other) / 1000.0 if other else None
 
 
-# [ssd-guard] 温控采集：SSD 返回的温度可选择忽略（开关见 /etc/s2hwctl/thermal-ssd.conf）
-SSD_GUARD_CONF = "/etc/s2hwctl/thermal-ssd.conf"
-
-
-def ssd_guard_on():
-    """IGNORE_SSD_TEMP=1 才过滤；文件缺失 / 读不到 / 其它值一律按 0（保持旧行为）。"""
-    try:
-        with open(SSD_GUARD_CONF, "r") as f:
-            for line in f:
-                line = line.split("#", 1)[0].strip()
-                if line.startswith("IGNORE_SSD_TEMP="):
-                    v = line.split("=", 1)[1].strip().strip("\"'").lower()
-                    return v in ("1", "on", "yes", "true")
-    except (OSError, IOError):
-        pass
-    return False
+# [ssd-exclude] 2.0.7.6 起永久排除 SSD / NVMe 的温度采集：它们与机箱风扇无关，
+# 且常年 40℃+，盘一多就把曲线一直顶在中高转速。判定见 disk_kind()。
+# 旧开关 /etc/s2hwctl/thermal-ssd.conf 不再读取（文件留着无害，可自行删除）。
 
 
 def disk_kind(dev):
@@ -358,8 +345,8 @@ def hdd_temps():
     """drivetemp / nvme / sata hwmon 暴露的硬盘温度，返回 [(设备名, ℃)]。
 
     不调 smartctl：那会唤醒休眠盘。没有 drivetemp 就是空列表，界面显示 —。
-    [ssd-guard] IGNORE_SSD_TEMP=1 时跳过 SSD / NVMe：它们的温度与风扇无关，
-    而且常年 40℃+，盘一多就把曲线一直顶在中高转速。判定见 disk_kind()。
+    [ssd-exclude] SSD / NVMe 一律跳过：它们的温度与风扇无关，而且常年 40℃+，
+    盘一多就把曲线一直顶在中高转速。判定见 disk_kind()。
     [no-wake] 休眠盘连 drivetemp 的 temp1_input 都不能读：sysfs 读会下发一条
     ATA SMART READ（512B passthrough），对 SMART 命令敏感的盘会当场转起来并重置
     空闲计时，于是永远睡不过 4 秒。故先判电源状态，standby / sleeping 直接跳过。
@@ -367,7 +354,6 @@ def hdd_temps():
     盘被真实 I/O 唤醒后下一拍自动恢复读温度，不需要额外重置。
     """
     global HDD_AWAKE, HDD_ASLEEP
-    guard = ssd_guard_on()
     out = []
     awake = []
     asleep = []
@@ -386,7 +372,7 @@ def hdd_temps():
             dev = names[0] if names else ""
         elif rp:
             dev = os.path.basename(rp)
-        if guard and disk_kind(dev) == "ssd":
+        if disk_kind(dev) == "ssd":
             continue
         # [no-wake] 休眠盘绝不读 temp1_input；盘睡着时本来也不热，风扇按 CPU 跑。
         if dev.startswith("sd") and disk_power(dev) in ("standby", "sleeping"):

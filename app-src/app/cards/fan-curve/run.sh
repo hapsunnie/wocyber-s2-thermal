@@ -32,7 +32,6 @@ PJ="${2-}"
 
 CONF="${FAN_CONF:-/etc/s2hwctl/fan.conf}"
 STATUS="${FAN_STATUS:-/var/lib/s2hwctl/fan-status}"
-SSD_CONF="${SSD_GUARD_CONF:-/etc/s2hwctl/thermal-ssd.conf}"   # [ssd-guard]
 
 # ---------- 小工具 ----------
 jstr() {   # jstr 键 JSON → 字符串值（去掉引号与转义）
@@ -60,19 +59,6 @@ kv() {     # 只读 fan.conf 的键（剥注释/空格）
 skv() {    # 读守护写的实时快照
     [ -r "$STATUS" ] || return 0
     sed -n 's/^'"$1"'=//p' "$STATUS" | head -1 | tr -d ' \t\r'
-}
-
-# [ssd-guard] SSD 温度开关（IGNORE_SSD_TEMP）：1 = SSD / NVMe 只显示、不参与调速
-ssd_on() {
-    local v
-    [ -r "$SSD_CONF" ] || { echo 0; return 0; }
-    v=$(sed -n 's/^IGNORE_SSD_TEMP=//p' "$SSD_CONF" | head -1 | sed 's/#.*//' | tr -d ' \t\r"')
-    case "$v" in 1|on|yes|true) echo 1 ;; *) echo 0 ;; esac
-}
-
-# 执行层是否已带 [ssd-guard] 判定：没打补丁时开关只写配置、不生效
-ssd_engine() {
-    grep -qsF '[ssd-guard]' /usr/local/bin/s2hw-daemon 2>/dev/null && echo 1 || echo 0
 }
 
 # 执行层是否在位：任何一个 hwmon 暴露 pwm1（pwmfan / pwm-fan 标签优先，但不写死）
@@ -117,7 +103,7 @@ read_ui_mode() {
 # ---------- status ----------
 do_status() {
     local h1 h2 h3 h4 hd2 hd3 c1 c2 c3 c4 cd2 cd3
-    local duty src cpu hdd tsrc pwr exec note="" nkind="" nok own dmin=30 ply="curve" ssd=0 ssdeng=0
+    local duty src cpu hdd tsrc pwr exec note="" nkind="" nok own dmin=30 ply="curve"
 
     h1=$(kv HDD_T1); h2=$(kv HDD_T2); h3=$(kv HDD_T3); h4=$(kv HDD_T4)
     hd2=$(kv HDD_D2); hd3=$(kv HDD_D3)
@@ -131,7 +117,6 @@ do_status() {
     [ -z "$cd2" ] && cd2=$dmin; [ -z "$cd3" ] && cd3=100
 
     read_ui_mode
-    ssd=$(ssd_on); ssdeng=$(ssd_engine)   # [ssd-guard]
     duty=$(skv duty_pct); src=$(skv source); cpu=$(skv cpu_temp); hdd=$(skv hdd_max_temp)
     tsrc=$(skv hdd_source); pwr=$(skv hdd_pwr); nok=$(skv native_ok); own=$(kv NATIVE_OWNER)
 
@@ -167,12 +152,12 @@ do_status() {
         esac
     fi
 
-    printf '{"ok":true,"data":{"mode":"%s","policy":"%s","duty_pct":%s,"source":"%s","hdd_source":"%s","hdd_pwr":"%s","cpu_temp":%s,"hdd_max_temp":%s,"exec":"%s","duty_min":%s,"native_ok":%s,"conf":{"POLICY":"%s","HDD_T1":%s,"HDD_T2":%s,"HDD_T3":%s,"HDD_T4":%s,"HDD_D2":%s,"HDD_D3":%s,"CPU_T1":%s,"CPU_T2":%s,"CPU_T3":%s,"CPU_T4":%s,"CPU_D2":%s,"CPU_D3":%s},"dflt":{"quiet":{"h":[42,48,52,55],"hd":[30,70],"c":[60,65,72,80],"cd":[30,70]},"performance":{"h":[40,45,50,55],"hd":[50,85],"c":[60,65,75,80],"cd":[60,85]}},"note":"%s","note_kind":"%s","ignore_ssd":%s,"ssd_engine":%s}}\n' \
+    printf '{"ok":true,"data":{"mode":"%s","policy":"%s","duty_pct":%s,"source":"%s","hdd_source":"%s","hdd_pwr":"%s","cpu_temp":%s,"hdd_max_temp":%s,"exec":"%s","duty_min":%s,"native_ok":%s,"conf":{"POLICY":"%s","HDD_T1":%s,"HDD_T2":%s,"HDD_T3":%s,"HDD_T4":%s,"HDD_D2":%s,"HDD_D3":%s,"CPU_T1":%s,"CPU_T2":%s,"CPU_T3":%s,"CPU_T4":%s,"CPU_D2":%s,"CPU_D3":%s},"dflt":{"quiet":{"h":[42,48,52,55],"hd":[30,70],"c":[60,65,72,80],"cd":[30,70]},"performance":{"h":[40,45,50,55],"hd":[50,85],"c":[60,65,75,80],"cd":[60,85]}},"note":"%s","note_kind":"%s"}}\n' \
         "$UI_MODE" "$ply" "$(nz "$duty")" "$(printf '%s' "$src" | tr -d '"\\')" \
         "$(printf '%s' "$tsrc" | tr -d '"\\')" "$(printf '%s' "$pwr" | tr -d '"\\')" \
         "$(nz "$cpu")" "$(nz "$hdd")" "$exec" "$dmin" "$(nz "$nok")" "$ply" \
         "$h1" "$h2" "$h3" "$h4" "$hd2" "$hd3" "$c1" "$c2" "$c3" "$c4" "$cd2" "$cd3" \
-        "$(printf '%s' "$note" | tr -d '"\\')" "$nkind" "$ssd" "$ssdeng"
+        "$(printf '%s' "$note" | tr -d '"\\')" "$nkind"
 }
 
 # ---------- apply ----------
@@ -292,25 +277,6 @@ do_apply() {
         exit 0
     }
 
-    # [ssd-guard] 开关跟曲线同一次保存：只认 0/1，写独立配置，守护下一拍重读
-    local sv stmp
-    sv=$(jnum IGNORE_SSD_TEMP "$PJ")
-    case "$sv" in 0|1) ;; *) sv="" ;; esac
-    if [ -n "$sv" ]; then
-        mkdir -p "$(dirname "$SSD_CONF")" 2>/dev/null
-        stmp="$SSD_CONF.tmp.$$"
-        {
-            echo "# SSD 温度过滤（由 fan-curve 卡片写入 $(date '+%Y-%m-%d %H:%M:%S')）"
-            echo "# 1 = SSD / NVMe 返回的温度不参与风扇调速；0 = 所有盘都参与"
-            echo "IGNORE_SSD_TEMP=$sv"
-        } > "$stmp" 2>/dev/null
-        if [ -s "$stmp" ]; then
-            mv -f "$stmp" "$SSD_CONF" 2>/dev/null || rm -f "$stmp" 2>/dev/null
-        else
-            rm -f "$stmp" 2>/dev/null
-        fi
-    fi
-
     if ! capable; then
         if [ "$md" = "native" ]; then
             printf '{"ok":true,"msg":"已切到系统默认并保存：本机没有 pwm-fan（无 pwm1），本卡与守护本来就不写转速；曲线锚点原样保留。","data":{"mode":"native","policy":"native","duty_pct":null}}\n'
@@ -330,10 +296,6 @@ do_apply() {
     else
         msg=$(printf '已应用：%s · CPU %s/%s/%s/%s · 硬盘 %s/%s/%s/%s；s2hw-daemon 下一拍（≤4 秒）按新曲线调速' \
             "$UI_MODE" "$C1" "$C2" "$C3" "$C4" "$H1" "$H2" "$H3" "$H4")
-    fi
-    # [ssd-guard] 把开关结果拼进提示，别让人以为没存
-    if [ -n "${sv:-}" ]; then
-        if [ "$sv" = "1" ]; then msg="$msg；SSD 温度：只让 HDD 参与"; else msg="$msg；SSD 温度：全部参与"; fi
     fi
     printf '{"ok":true,"msg":"%s","data":{"mode":"%s","policy":"%s","duty_pct":%s}}\n' \
         "$msg" "$UI_MODE" "$ply" "$(nz "$(skv duty_pct)")"

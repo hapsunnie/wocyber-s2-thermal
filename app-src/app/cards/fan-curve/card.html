@@ -112,13 +112,6 @@ html[data-theme="light"] .fv5-profiles{background:rgba(10,40,70,.04);border-colo
 html[data-theme="light"] .fv5-cur-v{background:#fff;border-color:rgba(18,52,84,.18)}
 html[data-theme="light"] .fv5-cur-rail{background:linear-gradient(90deg,rgba(13,127,158,.10),rgba(13,127,158,.34) 50%,rgba(13,127,158,.10))}
 
-/* [ssd-guard] SSD 温度开关：跟着本卡一起保存，不单独成卡 */
-.fv5-ssd{display:flex;align-items:center;gap:8px;margin:10px 0 0;padding:8px 10px;
-  border-radius:9px;background:rgba(34,224,255,.05);border:1px solid rgba(120,170,220,.2);
-  font:10.5px/1.6 var(--mono);color:var(--sub);cursor:pointer}
-.fv5-ssd em{font-style:normal;color:var(--dim)}
-.fv5-ssd b{margin-left:auto;font:9.5px/1.4 var(--mono);color:var(--warn)}
-html[data-theme="light"] .fv5-ssd{background:rgba(10,40,70,.04);border-color:rgba(18,52,84,.14)}
 </style>
 <div class="fv5">
   <div class="fv5-hero">
@@ -181,12 +174,6 @@ html[data-theme="light"] .fv5-ssd{background:rgba(10,40,70,.04);border-color:rgb
   </div>
 
 
-  <!-- [ssd-guard] SSD 温度开关：与曲线同一次保存写进 thermal-ssd.conf -->
-  <label class="fv5-ssd" data-fv5="ssdrow">
-    <input type="checkbox" data-fv5="ssd">
-    <span>忽略 SSD 温度 <em>只让 HDD 参与调速</em></span>
-    <b data-fv5="ssdhint"></b>
-  </label>
   <div class="btns">
     <button type="button" data-fv5="apply">保存并应用</button>
   </div>

@@ -339,22 +339,8 @@
     box.innerHTML = bar('处理器', v.cpu) + cursorHtml(markerState(v, dirty)) + bar('硬盘', v.hdd);
   }
 
-  /* [ssd-guard] SSD 温度开关：回显随 status，保存时并入 apply 的 payload。
-     它不是独立卡片、不参与「生效中」，跟着本卡一次保存就够。 */
-  var ssdTouched = false;
-  function syncSsd(d) {
-    var el = q('ssd');
-    if (!el) return;
-    var hint = q('ssdhint');
-    if (hint) hint.textContent = (d.ssd_engine === 0 || d.ssd_engine === '0') ? '执行层未打补丁' : '';
-    if (ssdTouched) return;
-    var v = d.ignore_ssd;
-    el.checked = (v === 1 || v === true || v === '1');
-  }
-
   function fill(d) {
     d = d || {};
-    syncSsd(d);
     LIVE = d;                                   /* 游标每次轮询都跟着这组实时值走 */
     var duty = numOrNull(d.duty_pct);
     q('duty').innerHTML = (duty === null ? '—' : Math.round(duty) + '<em>%</em>');
@@ -417,7 +403,6 @@
     var v = values();
     var p = {
       mode: md,
-      IGNORE_SSD_TEMP: (q('ssd') && q('ssd').checked) ? 1 : 0,   /* [ssd-guard] */
       HDD_T1: v.hdd.t1, HDD_T2: v.hdd.t2, HDD_T3: v.hdd.t3, HDD_T4: v.hdd.t4,
       HDD_D2: v.hdd.d2, HDD_D3: v.hdd.d3,
       CPU_T1: v.cpu.t1, CPU_T2: v.cpu.t2, CPU_T3: v.cpu.t3, CPU_T4: v.cpu.t4,
@@ -427,7 +412,6 @@
       window.S2Card.run(ID, 'apply', p).then(function (r) {
         window.S2Card.toast((r && r.msg) || (r && r.ok ? '已应用' : '应用失败'), !!(r && r.ok));
         if (r && r.ok) dirty = false;
-        if (r && r.ok) ssdTouched = false;   /* [ssd-guard] */
         refresh();
       }).catch(function () { window.S2Card.toast('请求失败', false); });
     };
@@ -436,12 +420,6 @@
   }
 
   qa('apply').forEach(function (btn) { btn.addEventListener('click', applyCard); });
-
-  /* [ssd-guard] 手动动过就先别回显，免得轮询把没保存的选择抹掉 */
-  (function () {
-    var el = q('ssd');
-    if (el) el.addEventListener('change', function () { ssdTouched = true; });
-  })();
 
   root.querySelectorAll('input[name="fv5-profile"]').forEach(function (r) {
     r.addEventListener('change', function () {

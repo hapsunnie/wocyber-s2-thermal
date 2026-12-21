@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "app": "s2hwctl",
-  "version": "2.0.7.5",
-  "min_from": "2.0.7",
-  "published": "2026-12-22 00:18",
-  "notes": "重启应用这一段的进度显示与实际一致：单独提示「正在重启应用」，按秒刷新已等待时间；重启窗口内页面断开连接也不会把进度打回 0%。\n应用重启改由后台发起、逐秒探活，升级流程不再长时间停在同一个百分比上。",
-  "size": 258235,
-  "sha256": "c6165854fb0c33f22c4c09d65321007f5a134e3db4f1825dd6105970e768b3a5",
-  "url": "s2hw-update-2.0.7.5.tar.gz",
+  "version": "2.0.7.6",
+  "min_from": "2.0.5",
+  "published": "2026-12-22 00:59",
+  "notes": "2.0.7.6｜温控采集口径收敛：SSD / NVMe 不再参与风扇调速。这类盘与机箱风扇没有风路关系，温度常年 40℃ 以上，盘一多就把曲线顶在中高转速、噪音跟着上来。本版起执行层按 disk_kind() 判型直接跳过 SSD，只有机械盘（SATA HDD）参与「两路取高」。温控曲线卡里「忽略 SSD 温度」那一行勾选框随之退场：不再需要开关，也不再读写 /etc/s2hwctl/thermal-ssd.conf（旧文件留着无害，可自行删除）。守护 s2hw-daemon 与控制台兜底 hwctl 两处同口径，卡片快照不再带 ignore_ssd / ssd_engine 字段。",
+  "size": 257180,
+  "sha256": "76a87b00c006a0a4fa68c95caf5f72f680d4b539681e6964eff6dd18b3cc5b9e",
+  "url": "s2hw-update-2.0.7.6.tar.gz",
   "mirrors": [],
   "files": 40,
   "system": {
@@ -31,5 +31,5 @@
     "reboot": false
   },
   "sig_alg": "ed25519",
-  "sig": "qQdcK0YFrSyAjxB2TFVYvaEkPNGyb8+wAul+3TXWVoT2/7IxOYmNcYrfFBL6GdzlLu0xkSv09g6/40cRqLLkCw=="
+  "sig": "7gyCvlImoG06Cwx8qvqGGqWOdwWIUwOuk4DMxX6ibae7tY5mWotjIRcH0pcM4NzgFKCw+Wd4M3um2P0Ghr54AA=="
 }
