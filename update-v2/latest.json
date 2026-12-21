@@ -3,7 +3,7 @@
   "app": "s2hwctl",
   "version": "2.0.7.5",
   "min_from": "2.0.7",
-  "published": "2026-12-21 16:53",
+  "published": "2026-12-22 00:18",
   "notes": "重启应用这一段的进度显示与实际一致：单独提示「正在重启应用」，按秒刷新已等待时间；重启窗口内页面断开连接也不会把进度打回 0%。\n应用重启改由后台发起、逐秒探活，升级流程不再长时间停在同一个百分比上。",
   "size": 258235,
   "sha256": "c6165854fb0c33f22c4c09d65321007f5a134e3db4f1825dd6105970e768b3a5",
@@ -12,10 +12,10 @@
   "files": 40,
   "system": {
     "type": "s2-base-pkg",
-    "version": "1.0.9",
-    "url": "s2-base-pkg-1.0.9.run",
-    "size": 45788,
-    "sha256": "81b32587be79ac100c9269d58901e4311c83b4071b9a784e5bcfe9f5c3395e51",
+    "version": "1.0.10",
+    "url": "s2-base-pkg-1.0.10.run",
+    "size": 48587,
+    "sha256": "d2405065ce8ecff50a162e9c963b0b1fa31106a43665f3eab6a5b505fa20df58",
     "min_from": "",
     "reboot": true
   },
@@ -30,5 +30,5 @@
     "reboot": false
   },
   "sig_alg": "ed25519",
-  "sig": "cXElbHFs7iqjpbgf3p9/G+t5hMlW8w4G+Qnl4lDPrf/b8nAY+CoEy9k0Ze+HZSadpWLmLocQKOZRvarQNDaEDQ=="
+  "sig": "Zv7hfGhbdfHtZ+OEZ5vGQnqkrFQxuFzo9oTenip9QuJ1Bd9HXBY/JHnvHbXVzi0c1FwPOjl9Ag8UtqDFCB0JCg=="
 }
