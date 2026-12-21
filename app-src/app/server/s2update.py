@@ -275,6 +275,37 @@ def read_status():
         return {}
 
 
+def _boot_id():
+    try:
+        with open("/proc/sys/kernel/random/boot_id", "r", encoding="ascii") as f:
+            return f.read().strip()
+    except Exception:
+        return ""
+
+
+def clear_reboot_if_rebooted(st):
+    """重启后「请自行重启后生效」自动消失：boot_id 与安装时不同，即说明已经重启过。
+
+    判定只看 boot_id，不看时间——用户隔几个小时才重启，提示也必须消失。
+    """
+    if not isinstance(st, dict) or not st.get("reboot_required"):
+        return st
+    mark = str(st.get("reboot_mark") or "")
+    cur = _boot_id()
+    if not mark or not cur or mark == cur:
+        return st
+    st["reboot_required"] = False
+    st["reboot_done"] = True
+    msg = str(st.get("msg") or "")
+    if "请自行重启后生效" in msg:
+        st["msg"] = msg.replace("，请自行重启后生效", "（已重启生效）")
+    try:      # 落盘清掉，避免下次读又冒出来
+        _write_atomic(STATUS_FILE, json.dumps(st, ensure_ascii=False))
+    except Exception:
+        pass
+    return st
+
+
 def _running():
     st = read_status()
     if st.get("state") in PROGRESS_STATES:
@@ -618,6 +649,7 @@ def handle_get(handler, path):
         st = read_status()
         st["running"] = _running()
         st["current"] = local_version()
+        clear_reboot_if_rebooted(st)
         return {"ok": True, "data": st}
     return {"ok": False, "msg": "未知接口"}
 
@@ -634,7 +666,7 @@ def reboot(body):
     """系统补丁落地后由用户显式点击触发；必须带确认码，绝不静默重启。"""
     if str(body.get("confirm") or "").upper() != "REBOOT":
         return {"ok": False, "msg": "需要确认码 REBOOT"}
-    st = read_status()
+    st = clear_reboot_if_rebooted(read_status())
     if st.get("state") in PROGRESS_STATES:
         return {"ok": False, "msg": "更新尚未结束，不能重启"}
     if not st.get("reboot_required"):

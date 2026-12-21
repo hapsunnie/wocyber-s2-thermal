@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "app": "s2hwctl",
-  "version": "2.0.7.3",
+  "version": "2.0.7.4",
   "min_from": "2.0.7",
-  "published": "2026-12-21 16:15",
-  "notes": "在线升级按应用实际所在卷交付：应用装在存储空间 2 或 3 时，升级同样落到同一卷，不再指向系统卷。\n应用中心安装改为后台提交，点“升级”后不再有等待空档；安装日志仍写在应用数据目录的 update/ 下。",
-  "size": 256954,
-  "sha256": "c3199bd69b66d6f3f610b8c02a0123ceb16c3cf2e350344fd33fec81e71d7481",
-  "url": "s2hw-update-2.0.7.3.tar.gz",
+  "published": "2026-12-21 16:44",
+  "notes": "基础包更新后按实际变化提示：本次若真的换了 dtb，提示「请自行重启后生效」；只改用户态内容时不提示重启。\n重启之后该提示自动消失（按 boot_id 判定，与隔多久重启无关）。",
+  "size": 257684,
+  "sha256": "dae89daba5a7ac5e9e8c0d15513754bd2c071e514f7c776cf2ea168286c4259c",
+  "url": "s2hw-update-2.0.7.4.tar.gz",
   "mirrors": [],
   "files": 40,
   "system": {
@@ -30,5 +30,5 @@
     "reboot": false
   },
   "sig_alg": "ed25519",
-  "sig": "26OZapyRucaJ7HPGx10m02dB7f0JNJMYdfRKeDMQ9I59QlfDg8kCmdZyrXvAx7sWFp5kZk9iMxu7MCfEEOiRDA=="
+  "sig": "5I1bPJwD0C7zIHkgy+HVOCHJ2YtCxWkxR8yrHsEaeaoLIU1JVPViKHzPmAQi8DiYE19oWrPyw6rJ8ZZUe3t/Dw=="
 }

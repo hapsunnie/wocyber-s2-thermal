@@ -157,6 +157,7 @@ class Runner:
             d["heal_current"] = self.heal.get("current")
         if self.reboot_required:
             d["reboot_required"] = True
+            d["reboot_mark"] = self._boot_id()
         for k, v in extra.items():
             d[k] = v
         if pct is not None:
@@ -713,11 +714,31 @@ class Runner:
             pass
         return sorted(items, key=lambda x: _vtuple(x[0]))
 
-    def boot_snapshot(self):
-        """装前只读快照：当前 fdtfile 指针与 /boot 下 dtb 的名字/mtime。只读，不写任何文件。
+    @staticmethod
+    def _boot_id():
+        try:
+            with open("/proc/sys/kernel/random/boot_id", "r", encoding="ascii") as f:
+                return f.read().strip()
+        except Exception:
+            return ""
 
-        早期「只有 dtb」的机器一旦参考库里没有更低版本安装器，回滚就无路可走，
-        这份日志是人工还原的唯一线索（dtb 文件不会被 OTA 删除，指针才是关键）。
+    @staticmethod
+    def _sha_file(path):
+        try:
+            h = hashlib.sha256()
+            with open(path, "rb") as f:
+                for b in iter(lambda: f.read(1 << 20), b""):
+                    h.update(b)
+            return h.hexdigest()
+        except Exception:
+            return ""
+
+    def boot_snapshot(self, tag="装前"):
+        """只读快照：当前 fdtfile 指针与 /boot 下 dtb 的 sha256。只读，不写任何文件。
+
+        返回指纹字典，装后再取一次做比对：**只有真的换了 dtb 才要求重启**，
+        只改风扇/温控这类纯用户态内容的补丁不该打扰用户重启。
+        同时这份日志也是人工还原的线索（dtb 文件不会被 OTA 删除，指针才是关键）。
         """
         fdt = ""
         try:
@@ -728,18 +749,22 @@ class Runner:
                         break
         except Exception as e:
             fdt = "读不到（%s）" % e.__class__.__name__
+        fp = {"fdtfile": fdt, "dtb": {}}
         dtbs = []
         try:
             for f in sorted(os.listdir("/boot")):
                 if f.endswith(".dtb"):
                     p = os.path.join("/boot", f)
+                    h = self._sha_file(p)
+                    fp["dtb"][f] = h
                     dtbs.append("%s(%d B, %s)" % (f, os.path.getsize(p),
                                                   time.strftime("%m-%d %H:%M",
                                                                 time.localtime(os.path.getmtime(p)))))
         except Exception:
             pass
-        self.log("装前只读快照：%s；/boot dtb=%s" % (fdt or "fnEnv 无 fdtfile 行",
-                                                    "、".join(dtbs) or "无"))
+        self.log("%s只读快照：%s；/boot dtb=%s" % (tag, fdt or "fnEnv 无 fdtfile 行",
+                                                  "、".join(dtbs) or "无"))
+        return fp
 
     def sys_phase(self):
         target = self.sys.get("version") or ""
@@ -763,7 +788,7 @@ class Runner:
                 if _vtuple(v) < _vtuple(target)]
         self.log("参考库中低于目标版本的安装器：%s"
                  % (", ".join(v for v, _ in prev) or "无"))
-        self.boot_snapshot()
+        before = self.boot_snapshot("装前")
         if not prev:
             self.log("⚠ 参考库没有更低版本安装器：本次若失败无法自动回退；"
                      "按上面的快照人工还原，或从仓库 pkg/Previous_Versions 取旧版安装器重新 --apply")
@@ -772,10 +797,23 @@ class Runner:
         rc, out = self.sys_run("--apply", timeout=900)
         if rc != 0:
             raise RuntimeError("基础包安装失败（--apply 退出码 %s）：%s" % (rc, out[-200:]))
-        if "需重启" in out or "手动执行：sudo reboot" in out:
+
+        # 是否要重启：只看 dtb 指针与 DTBB 文件有没有真的变。
+        # 基础包的收尾文案总是带「需重启」，直接按文案判会让纯用户态补丁也要求重启。
+        after = self.boot_snapshot("装后")
+        if after != before:
             self.reboot_required = True
-        if self.sys.get("reboot"):
-            self.reboot_required = True
+            self.dtb_changed = True
+            self.log("装后比对：fdtfile 指针或 /boot dtb 有变动 → 需自行重启后生效")
+        elif not before.get("dtb") or not after.get("dtb"):
+            # 读不全（无 dtb 或权限不足）时判不了，退回包声明
+            if self.sys.get("reboot") or "需重启" in out:
+                self.reboot_required = True
+                self.log("装后比对不可判定，按包声明记为需重启")
+            else:
+                self.log("装后比对不可判定，包声明也无需重启 → 不提示重启")
+        else:
+            self.log("装后比对：dtb 未变动 → 本次不提示重启")
 
         self.status("verifying", "安装后自检", hi - 8)
         rc_after, out_after = self.sys_run("--status", timeout=180)
@@ -982,7 +1020,7 @@ class Runner:
                 parts.append("自愈包 %s" % self.heal.get("version"))
             msg = "已更新：" + "、".join(parts or ["无变更"])
             if self.reboot_required:
-                msg += "，需重启生效"
+                msg += "，请自行重启后生效"
             self.status("done", msg, 100)
             self.log("==== 更新完成 ====")
         except Exception as e:
