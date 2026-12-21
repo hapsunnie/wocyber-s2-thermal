@@ -16,7 +16,7 @@
   root.dataset.mounted = '1';
 
   var NAMES = { app: 'S2 硬件管家', system: '基础包（含 DTB）', heal: '自愈包' };
-  var poll = 0, busy = false, D = null;
+  var poll = 0, busy = false, D = null, lastPct = 0;
 
   function q(k) { return root.querySelector('[data-upd="' + k + '"]'); }
 
@@ -189,16 +189,25 @@
     }
 
     var job = d.job || {}, running = !!d.running;
+    var restarting = running && (job.state === 'restarting');
     var bw = q('barwrap'), bar = q('bar');
+    /* 进度只认最大值：更新期间应用会重启自己，这几十秒状态接口取不到 response，
+       pct 会掉回缺省 0，页面就看着像"卡在 0%"。 */
+    var pct = Number(job.pct || 0);
+    if (running) { if (pct > lastPct) lastPct = pct; else pct = lastPct; }
+    else { lastPct = 0; }
     if (bw) { bw.style.display = running ? '' : 'none'; bw.hidden = !running; }
-    if (bar && running) bar.style.width = Math.max(2, Number(job.pct || 0)) + '%';
+    if (bar && running) bar.style.width = Math.max(2, pct) + '%';
 
     if (foot) {
       foot.className = 'hint';
       var html = '';
-      if (running) {
+      if (restarting) {
+        html = '<b>正在更新</b>　' + esc(job.msg || '正在重启应用，页面会短暂断开') +
+          '（' + Math.round(pct) + '%）';
+      } else if (running) {
         html = '<b>正在更新</b>　' + esc(job.msg || job.state || '') +
-          '（' + Math.round(Number(job.pct || 0)) + '%）';
+          '（' + Math.round(pct) + '%）';
       } else if (job.state === 'failed') {
         foot.className = 'hint bad';
         html = '<b>上次更新失败</b>　' + esc(job.msg || '') +

@@ -4,10 +4,10 @@
   "kind": "fpk",
   "version": "2.0.7",
   "min_from": "2.0.5",
-  "published": "2026-12-21 16:44",
-  "notes": "本版经应用中心整包安装，按应用实际所在卷交付；基础包更新后按 dtb 是否变动提示重启。装完后在线升级转入新通道连续更新。",
-  "size": 305745,
-  "sha256": "f0fe5182dc3e2c2b0304c9bbeca67405c24c052be5780f199d10ded25a75a980",
+  "published": "2026-12-21 16:54",
+  "notes": "重启应用这一段的进度显示与实际一致：单独提示「正在重启应用」，按秒刷新已等待时间；重启窗口内页面断开连接也不会把进度打回 0%。\n应用重启改由后台发起、逐秒探活，升级流程不再长时间停在同一个百分比上。",
+  "size": 306413,
+  "sha256": "daff72f0f7f2e6636840eb9c5ac1200bc9b6de34149f595ae93d4e2b7b68af17",
   "url": "s2hwctl-2.0.7.fpk",
   "mirrors": [],
   "system": {
@@ -30,5 +30,5 @@
     "reboot": false
   },
   "sig_alg": "ed25519",
-  "sig": "2RETOrvTA2STaxmjCq93wm1jf9dmJV/TjZsgrkR8qWLCeeDP/4VfXe2IlBkhs9EgYHWguSpIxPS69mtM55NnAw=="
+  "sig": "sODIazGzoxPB1ImltjOtYjZbXopuOE+0siIjrahkgvQ2145K1603iUB4jSS7ZRZ9C9pY7pMYNUgYugv34D7+Dw=="
 }

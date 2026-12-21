@@ -590,10 +590,47 @@ class Runner:
         r = self.run('"%s" stop %s' % (APP_CENTER_CLI, self.app_name()), timeout=120)
         return r.returncode == 0
 
-    def _cli_start(self):
-        """交应用中心重新拉起：中心 fork 并登记跟踪，StartCheck 探活通过后翻 running。"""
-        r = self.run('"%s" start %s' % (APP_CENTER_CLI, self.app_name()), timeout=120)
-        return r.returncode == 0
+    def _cli_start(self, wait=45):
+        """交应用中心重新拉起：中心 fork 并登记跟踪，StartCheck 探活通过后翻 running。
+
+        不能同步等中心 CLI 返回：`appcenter-cli start` 会一直阻塞到 StartCheck 探活
+        通过（实测 40 秒上下），这段时间进度停在原地、页面看着像卡死。改为后台发起
+        CLI，本进程自己轮询端口判活；期间每 5 秒刷一次状态文案，让页面知道在等什么。
+        返回端口是否已可服务；CLI 明显失败（非 0 退出）时返回 False 交给兜底。
+        """
+        try:
+            p = subprocess.Popen([APP_CENTER_CLI, "start", self.app_name()],
+                                 stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL,
+                                 start_new_session=True, close_fds=True)
+        except Exception as e:
+            self.log("调用中心 CLI start 失败：%s" % e)
+            return False
+        port = self.port()
+        end = time.time() + wait
+        tick = time.time() + 5
+        while time.time() < end:
+            if self._http_up(port):
+                return True
+            if p.poll() is not None and (p.returncode or 0) != 0:
+                self.log("中心 CLI start 返回 %s" % p.returncode)
+                return False
+            if time.time() >= tick:
+                tick = time.time() + 5
+                waited = int(wait - max(0.0, end - time.time()))
+                self.status("restarting", "正在重启应用（已等 %d 秒）" % waited,
+                            self.span(96, *APP_PCT))
+            time.sleep(1)
+        return self._http_up(port)
+
+    def _http_up(self, port):
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:%d/api/update/status" % port,
+                                        timeout=2) as r:
+                return r.status == 200
+        except Exception:
+            return False
 
     def _kill_residual(self):
         """先清掉旧进程、释放端口。
@@ -994,7 +1031,8 @@ class Runner:
                     self.do_backup()
                     self.apply_files()
                     self.update_daemon()
-                    self.status("restarting", "重启应用", self.span(92, lo, hi))
+                    self.status("restarting", "正在重启应用（页面会短暂断开）",
+                                self.span(96, lo, hi))
                     self.restart()
                     if not self.wait_http(25):
                         raise RuntimeError("重启后服务未响应")
