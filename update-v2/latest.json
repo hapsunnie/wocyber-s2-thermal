@@ -3,10 +3,10 @@
   "app": "s2hwctl",
   "version": "2.0.7.6",
   "min_from": "2.0.5",
-  "published": "2026-12-22 00:59",
-  "notes": "2.0.7.6｜温控采集口径收敛：SSD / NVMe 不再参与风扇调速。这类盘与机箱风扇没有风路关系，温度常年 40℃ 以上，盘一多就把曲线顶在中高转速、噪音跟着上来。本版起执行层按 disk_kind() 判型直接跳过 SSD，只有机械盘（SATA HDD）参与「两路取高」。温控曲线卡里「忽略 SSD 温度」那一行勾选框随之退场：不再需要开关，也不再读写 /etc/s2hwctl/thermal-ssd.conf（旧文件留着无害，可自行删除）。守护 s2hw-daemon 与控制台兜底 hwctl 两处同口径，卡片快照不再带 ignore_ssd / ssd_engine 字段。",
-  "size": 257180,
-  "sha256": "76a87b00c006a0a4fa68c95caf5f72f680d4b539681e6964eff6dd18b3cc5b9e",
+  "published": "2026-12-22 01:17",
+  "notes": "2.0.7.6｜温控采集口径收敛：SSD / NVMe 不再参与风扇调速。这类盘与机箱风扇没有风路关系，温度常年 40℃ 以上，盘一多就把曲线顶在中高转速、噪音跟着上来。本版起执行层按 disk_kind() 判型直接跳过 SSD，只有机械盘（SATA HDD）参与「两路取高」。温控曲线卡升 1.2.5：「忽略 SSD 温度」那一行勾选框退场，不再读写 /etc/s2hwctl/thermal-ssd.conf（旧文件留着无害，可自行删除）；卡片改声明 auto_update，随应用升级自动对齐到 /usr/local/share/s2-cards，不会再出现「代码升了、界面还是旧卡」。守护 s2hw-daemon 与控制台兜底 hwctl 两处同口径，快照不再带 ignore_ssd / ssd_engine 字段。",
+  "size": 257406,
+  "sha256": "6f1ae9e1bdfbec8aa2e5f31179de3940c7199dad35f9cd3498de24915270ec99",
   "url": "s2hw-update-2.0.7.6.tar.gz",
   "mirrors": [],
   "files": 40,
@@ -31,5 +31,5 @@
     "reboot": false
   },
   "sig_alg": "ed25519",
-  "sig": "7gyCvlImoG06Cwx8qvqGGqWOdwWIUwOuk4DMxX6ibae7tY5mWotjIRcH0pcM4NzgFKCw+Wd4M3um2P0Ghr54AA=="
+  "sig": "+2Kj84rCOU6ROgzEwO9fumfyuZXumHwMwp3VtBSwJ6x1/vfY9IsgKTYpvs9YFLsSHTjXoGT208RUZ4RmYMq0Cw=="
 }
