@@ -19,7 +19,7 @@ import hashlib
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-SCOPE = ['dtb', 'pkg', 'tool', 'docs', 'etc', 'update']
+SCOPE = ['dtb', 'pkg', 'tool', 'docs', 'etc', 'update', 'update-v2']
 ROOT_FILES = [
     'README.md',
     'LICENSE',
