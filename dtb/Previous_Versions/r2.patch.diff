@@ -1,0 +1,10 @@
+--- a/dtb/rk3568-witxiaohui-s2-r1.dts
++++ b/dtb/rk3568-wocyber-s2-r2.dts
+@@ -37,6 +37,7 @@
+		mmc1 = "/mmc@fe310000";
+		ethernet0 = "/ethernet@fe2a0000";
+		ethernet1 = "/ethernet@fe010000";
++		rtc0 = "/i2c@fdd40000/rtc@51";
+	};
+
+	cpus {

@@ -1,0 +1,77 @@
+--- a/rk3568-wocyber-s2-r2.dts
++++ b/rk3568-wocyber-s2-r3.dts
+@@ -4,8 +4,8 @@
+ 	interrupt-parent = <0x01>;
+ 	#address-cells = <0x02>;
+ 	#size-cells = <0x02>;
+-	compatible = "rockchip,rk3568-witxiaohui-s2\0onethingtech,onethingcloud-oec\0rockchip,rk3568";
+-	model = "Rockchip RK3568 WITXIAOHUI S2 Board NAS";
++	compatible = "rockchip,rk3568-wocyber-s2\0onethingtech,onethingcloud-oec\0rockchip,rk3568";
++	model = "Rockchip RK3568 WOCYBER S2 Board NAS";
+ 
+ 	aliases {
+ 		gpio0 = "/pinctrl/gpio@fdd60000";
+@@ -1948,20 +1948,34 @@
+ 			trips {
+ 
+ 				cpu_alert0 {
+-					temperature = <0x11170>;
+-					hysteresis = <0xbb8>;
++					temperature = <0xf230>;
++					hysteresis = <0x7d0>;
+ 					type = "active";
+ 					phandle = <0x9c>;
+ 				};
+ 
+ 				cpu_alert1 {
+-					temperature = <0x124f8>;
+-					hysteresis = <0xbb8>;
++					temperature = <0x11170>;
++					hysteresis = <0x7d0>;
+ 					type = "active";
+ 					phandle = <0x102>;
+ 				};
+ 
+ 				cpu_alert2 {
++					temperature = <0x124f8>;
++					hysteresis = <0x7d0>;
++					type = "active";
++					phandle = <0x104>;
++				};
++
++				cpu_alert3 {
++					temperature = <0x13880>;
++					hysteresis = <0x7d0>;
++					type = "active";
++					phandle = <0x105>;
++				};
++
++				cpu_passive {
+ 					temperature = <0x14c08>;
+ 					hysteresis = <0x7d0>;
+ 					type = "passive";
+@@ -1984,12 +1998,22 @@
+ 
+ 				map1 {
+ 					trip = <0x9c>;
+-					cooling-device = <0x101 0x00 0x02>;
++					cooling-device = <0x101 0x01 0x01>;
+ 				};
+ 
+ 				map2 {
+ 					trip = <0x102>;
+-					cooling-device = <0x101 0x03 0x05>;
++					cooling-device = <0x101 0x02 0x02>;
++				};
++
++				map3 {
++					trip = <0x104>;
++					cooling-device = <0x101 0x04 0x04>;
++				};
++
++				map4 {
++					trip = <0x105>;
++					cooling-device = <0x101 0x05 0x05>;
+ 				};
+ 			};
+ 		};
