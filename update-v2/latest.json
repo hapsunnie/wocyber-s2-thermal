@@ -1,13 +1,13 @@
 {
   "schema": 1,
   "app": "s2hwctl",
-  "version": "2.0.7.2",
+  "version": "2.0.7.3",
   "min_from": "2.0.7",
-  "published": "2026-12-21 16:05",
-  "notes": "升级重启改由应用中心统一接管启停，升级后应用在应用中心的运行状态与桌面入口保持同步；卡片内可查看各版本更新说明。",
-  "size": 256783,
-  "sha256": "80060cff10f6d77eac34b78f842a8f10a6147603bc27c546dd5f5d9e0cd5054c",
-  "url": "s2hw-update-2.0.7.2.tar.gz",
+  "published": "2026-12-21 16:15",
+  "notes": "在线升级按应用实际所在卷交付：应用装在存储空间 2 或 3 时，升级同样落到同一卷，不再指向系统卷。\n应用中心安装改为后台提交，点“升级”后不再有等待空档；安装日志仍写在应用数据目录的 update/ 下。",
+  "size": 256954,
+  "sha256": "c3199bd69b66d6f3f610b8c02a0123ceb16c3cf2e350344fd33fec81e71d7481",
+  "url": "s2hw-update-2.0.7.3.tar.gz",
   "mirrors": [],
   "files": 40,
   "system": {
@@ -17,8 +17,7 @@
     "size": 45788,
     "sha256": "81b32587be79ac100c9269d58901e4311c83b4071b9a784e5bcfe9f5c3395e51",
     "min_from": "",
-    "reboot": true,
-    "notes": "温控锚点与硬件管家对齐：62℃ 起转 30%、70℃ 50%、75℃ 88%、80℃ 全速，回差统一 2℃；HDD 联合温控随包内置。安装后需重启生效。"
+    "reboot": true
   },
   "heal": {
     "type": "s2-heal",
@@ -31,5 +30,5 @@
     "reboot": false
   },
   "sig_alg": "ed25519",
-  "sig": "wp8MIAeiUS5jH+/B9l9wn9BS83Y/SSw34C1yR2xc+iMNt0tOy6dU0w74GhIebnAnnAC8PSbpGmaE5Vgsbv6QCQ=="
+  "sig": "26OZapyRucaJ7HPGx10m02dB7f0JNJMYdfRKeDMQ9I59QlfDg8kCmdZyrXvAx7sWFp5kZk9iMxu7MCfEEOiRDA=="
 }

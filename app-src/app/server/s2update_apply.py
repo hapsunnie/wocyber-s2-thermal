@@ -319,7 +319,12 @@ class Runner:
         envf = os.path.join(base, "install.env")
         with open(envf, "w", encoding="utf-8") as f:
             f.write("wizard_port=%s\n" % self._app_port())
-        vol = os.environ.get("S2_VOLUME", "1")
+        # 卷号必须跟应用自己的真实落盘卷一致：install-local -v 指错卷会把应用
+        # 装到另一块盘，或直接被应用中心拒掉（表现为“升级失败”）。
+        # 以 var 目录的真实路径为准（/vol2/@appdata/s2hwctl → 2），
+        # 环境变量只作兜底。
+        m = re.match(r"^/vol(\d+)(?:/|$)", os.path.realpath(self.var))
+        vol = m.group(1) if m else os.environ.get("S2_VOLUME", "1")
         ver = self.app.get("version")
         sh = os.path.join(base, "do-install-%s.sh" % stamp)
         with open(sh, "w", encoding="utf-8", newline="\n") as f:
@@ -337,6 +342,7 @@ class Runner:
         started = False
         try:
             r = self.run(["systemd-run", "--unit=s2hw-update-apply", "--collect",
+                          "--no-block",
                           "--property=Type=oneshot", "--property=Nice=10"] + args,
                          timeout=30)
             started = r.returncode == 0
