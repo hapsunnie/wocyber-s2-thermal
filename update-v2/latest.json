@@ -4,13 +4,13 @@
   "kind": "fpk",
   "version": "2.0.8",
   "min_from": "2.0.5",
-  "published": "2026-12-23 01:20",
-  "notes": "更新卡片新增签名信息：显示发布者证书指纹与包内校验结果\n两段式升级：装完整包后自动接上补丁，不用再点一次\n修复「上次更新完成」里来源版本号显示为问号的问题",
+  "published": "2026-12-23 01:55",
+  "notes": "更新卡片显示签名指纹：清单发布者公钥一眼可核\n更新过程中也能看到验签信息，不用等装完\n修复个别情况下完成状态不显示签名信息的问题",
   "size": 331468,
   "sha256": "062013262a71140d4ea6dab0107586e31d8ddd2d852bf3764f2fa4e655131beb",
   "url": "s2hwctl-2.0.8.fpk",
   "mirrors": [],
-  "latest": "2.0.8.1",
+  "latest": "2.0.8.2",
   "base": {
     "kind": "fpk",
     "version": "2.0.8",
@@ -21,11 +21,11 @@
   },
   "patch": {
     "kind": "tar.gz",
-    "version": "2.0.8.1",
+    "version": "2.0.8.2",
     "min_base": "2.0.8",
-    "size": 274051,
-    "sha256": "b76bd645115e268d5d40d065a69b4ee3c595ec730f6bfa3dd0ab047425d867e2",
-    "url": "s2hw-update-2.0.8.1.tar.gz",
+    "size": 274146,
+    "sha256": "2c421e96ad1709c9ea4e992220ca2e4fb75ec740a11cbf697d2783bf1b0f48cb",
+    "url": "s2hw-update-2.0.8.2.tar.gz",
     "mirrors": [],
     "files": 40
   },
@@ -49,5 +49,5 @@
     "reboot": false
   },
   "sig_alg": "ed25519",
-  "sig": "OhJ/qiwlkXT6QyrtCC13crFGYsJLERgXvBPHVi7LhFbtHoYtskvtgDklxrGNcPxPFdAfwCpuWW3ipP8Ir1P9AQ=="
+  "sig": "xpOEjgFLiptHqcK3kqHThm8G2F0PIYcHN8k7zX8lBCnv+izyMbErl+WuQsiNDRdYuxLnYGQeQwfMWviZBRN8CQ=="
 }
