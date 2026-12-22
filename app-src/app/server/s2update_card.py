@@ -235,15 +235,20 @@ def _view(force=False):
 def _job_view():
     """升级进度：整包升级到「交给应用中心」后本进程会消失，结果以 install-result.json 为准。"""
     job = U.read_status() or {}
+    # from/ts 只记在 status.json 里：交给应用中心的那个进程会被整包安装杀掉，
+    # install-result.json 里没有这两个字段，必须从这里补，否则卡片只能显示「v? → vX」
+    frm = str(job.get("from") or "")
+    ts = job.get("ts") or 0
     ir = _install_result()
     if ir:
         if ir.get("ok"):
             return {"state": "done", "pct": 100,
                     "msg": "已升级到 v%s（应用中心安装完成）" % (ir.get("version") or "?"),
-                    "version": ir.get("version") or "", "install": ir}
+                    "version": ir.get("version") or "", "from": frm, "ts": ts,
+                    "install": ir}
         return {"state": "failed", "pct": 0,
                 "msg": "应用中心安装失败（rc=%s），日志 %s" % (ir.get("rc"), ir.get("log") or ""),
-                "version": ir.get("version") or "", "install": ir}
+                "version": ir.get("version") or "", "from": frm, "ts": ts, "install": ir}
     return job
 
 

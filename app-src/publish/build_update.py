@@ -127,6 +127,31 @@ def sha256_of(path):
     return h.hexdigest()
 
 
+def three_of(ver):
+    """取版本号前三段，用来判定 tar.gz 补丁是否跨三段号。"""
+    parts = [p for p in str(ver).strip().split(".")]
+    while len(parts) < 3:
+        parts.append("0")
+    return ".".join(parts[:3])
+
+
+def _fpk_manifest_version(path):
+    """从 fpk（tar 包）里读 manifest 的 version 字段。"""
+    import tarfile
+    try:
+        with tarfile.open(path, "r:*") as tf:
+            for m in tf.getmembers():
+                if m.isfile() and os.path.basename(m.name) == "manifest":
+                    txt = tf.extractfile(m).read().decode("utf-8", "replace")
+                    for line in txt.splitlines():
+                        mm = re.match(r"^\s*version\s*[=:]\s*(\S+)", line)
+                        if mm:
+                            return mm.group(1).strip()
+    except Exception:
+        return ""
+    return ""
+
+
 # 三段清单里可以沿用的字段（系统层、自愈层惯例上不常变，没必要每次重传包）
 CARRIED_KEYS = {
     "system": ("type", "version", "url", "size", "sha256", "min_from", "reboot"),
@@ -210,7 +235,12 @@ def main():
                                                   "keys", "s2update.key"),
                     help="清单签名私钥；存在则自动签名")
     ap.add_argument("--app-fpk", default="",
-                    help="直接发布整包 fpk（交给应用中心安装）；给了它就不再打 tar.gz")
+                    help="整包 fpk（应用层基座，交给应用中心安装）；可用 --with-patch 再挂一段 tar.gz 补丁")
+    ap.add_argument("--base-version", default="",
+                    help="整包 fpk 的三段版本号，留空则从 fpk 内 manifest 读取")
+    ap.add_argument("--with-patch", action="store_true",
+                    help="与 --app-fpk 同用：同一清单里 fpk 作 base、本版 --version 作 patch（tar.gz），"
+                         "固定先装 fpk 再打补丁；patch 只允许三段号相同")
     ap.add_argument("--no-sign", action="store_true", help="不签名（只用于本地联调）")
     args = ap.parse_args()
 
@@ -226,31 +256,95 @@ def main():
     os.makedirs(args.out, exist_ok=True)
 
     if args.app_fpk:
-        # ---- 整包模式：不打 tar.gz，直接把 fpk 作为应用层载荷 ----
+        # ---- 整包模式：fpk 是应用层「基座」；带 --with-patch 时同一清单再挂一段 tar.gz 补丁 ----
+        # 顺序铁律：清单里 fpk 与 tar.gz 并存 → 先装 fpk，装完再由脱离单元打补丁。
+        # tar.gz 不允许跨三段号，所以 patch.min_base 必须等于 base 的前三段。
         fp = os.path.abspath(args.app_fpk)
         if not os.path.isfile(fp):
             sys.exit("fpk 不存在：%s" % fp)
-        pkg_name = "s2hwctl-%s.fpk" % args.version
+        bver = args.base_version or _fpk_manifest_version(fp)
+        if not bver:
+            sys.exit("无法从 fpk 内 manifest 读到版本号，请显式传 --base-version")
+        pkg_name = "s2hwctl-%s.fpk" % bver
         pkg_path = os.path.join(args.out, pkg_name)
         if os.path.abspath(pkg_path) != fp:
             shutil.copy2(fp, pkg_path)
         size = os.path.getsize(pkg_path)
         digest = sha256_of(pkg_path)
         url = pkg_name if not args.base_url else args.base_url.rstrip("/") + "/" + pkg_name
-        manifest = {
-            "schema": 2,
-            "app": "s2hwctl",
+        base = {
             "kind": "fpk",
-            "version": args.version,
-            "min_from": args.min_from,
-            "published": time.strftime("%Y-%m-%d %H:%M"),
-            "notes": notes.strip(),
+            "version": bver,
             "size": size,
             "sha256": digest,
             "url": url,
             "mirrors": [m.rstrip("/") + "/" + pkg_name for m in args.mirror_url],
         }
-        log("整包：%s（%d B，sha256 %s…）→ 由应用中心安装" % (pkg_name, size, digest[:12]))
+        log("基础包 fpk：%s（%d B，sha256 %s…）→ 由应用中心安装" % (pkg_name, size, digest[:12]))
+
+        if not args.with_patch:
+            manifest = {
+                "schema": 2,
+                "app": "s2hwctl",
+                "kind": "fpk",
+                "version": bver,
+                "min_from": args.min_from,
+                "published": time.strftime("%Y-%m-%d %H:%M"),
+                "notes": notes.strip(),
+                "size": size,
+                "sha256": digest,
+                "url": url,
+                "mirrors": base["mirrors"],
+            }
+        else:
+            if three_of(args.version) != three_of(bver):
+                sys.exit("tar.gz 不允许跨三段号：patch %s 与 base %s 前三段不一致"
+                         % (args.version, bver))
+            pkg_name2 = "s2hw-update-%s.tar.gz" % args.version
+            pkg_path2 = os.path.join(args.out, pkg_name2)
+            stage = tempfile.mkdtemp(prefix="s2upd-")
+            cmd_src = args.cmd_src or os.path.join(os.path.dirname(src), CMD_DIR)
+            try:
+                n = stage_copy(src, stage, args.version, cmd_src)
+                log("共 %d 个文件，开始压缩 …" % n)
+                names = make_tar(stage, pkg_path2)
+            finally:
+                shutil.rmtree(stage, ignore_errors=True)
+            psize = os.path.getsize(pkg_path2)
+            psha = sha256_of(pkg_path2)
+            purl = pkg_name2 if not args.base_url else args.base_url.rstrip("/") + "/" + pkg_name2
+            patch = {
+                "kind": "tar.gz",
+                "version": args.version,
+                "min_base": three_of(bver),
+                "size": psize,
+                "sha256": psha,
+                "url": purl,
+                "mirrors": [m.rstrip("/") + "/" + pkg_name2 for m in args.mirror_url],
+                "files": len(names),
+            }
+            log("补丁 tar.gz：%s（%d B，sha256 %s…）→ fpk 装完后就地覆盖"
+                % (pkg_name2, psize, psha[:12]))
+            # 顶层字段必须保持「老客户端能直接吃」的形态：kind=fpk + 基座版本/包。
+            # 2.0.7 及更早的代码不认识 base/patch，只会看顶层：让它直接装 fpk 2.0.8；
+            # 顶层绝不能写 "fpk+tar.gz" 或指向 tar.gz —— 旧版 apply 会把未知 kind
+            # 当 tar.gz 解包，等于拿补丁跨三段硬盖，正是要禁掉的动作。
+            manifest = {
+                "schema": 3,
+                "app": "s2hwctl",
+                "kind": "fpk",
+                "version": bver,
+                "min_from": args.min_from,
+                "published": time.strftime("%Y-%m-%d %H:%M"),
+                "notes": notes.strip(),
+                "size": size,
+                "sha256": digest,
+                "url": url,
+                "mirrors": base["mirrors"],
+                "latest": args.version,
+                "base": base,
+                "patch": patch,
+            }
     else:
         pkg_name = "s2hw-update-%s.tar.gz" % args.version
         pkg_path = os.path.join(args.out, pkg_name)
@@ -268,7 +362,9 @@ def main():
         manifest = {
             "schema": 1,
             "app": "s2hwctl",
+            "kind": "tar.gz",
             "version": args.version,
+            "min_base": three_of(args.version),
             "min_from": args.min_from,
             "published": time.strftime("%Y-%m-%d %H:%M"),
             "notes": notes.strip(),

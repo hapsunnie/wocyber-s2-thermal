@@ -366,6 +366,39 @@ def _payload_block(raw, base, kind, cur, signed=True):
     return blk
 
 
+def _pkg_block(blk, base, default_kind):
+    """清单里 base / patch 两段的规范化；缺字段返回 None。"""
+    if not isinstance(blk, dict):
+        return None
+    u = str(blk.get("url") or "")
+    if u and not re.match(r"^https?://", u):
+        u = urllib.parse.urljoin(base, u)
+    m = [_abs_url(x, base) for x in (blk.get("mirrors") or [])]
+    if not u and not m:
+        return None
+    return {
+        "kind": str(blk.get("kind") or default_kind),
+        "version": str(blk.get("version") or ""),
+        "min_base": str(blk.get("min_base") or ""),
+        "size": int(blk.get("size") or 0),
+        "sha256": str(blk.get("sha256") or "").lower(),
+        "url": u or m[0],
+        "mirrors": m,
+    }
+
+
+def _abs_url(u, base):
+    return urllib.parse.urljoin(base, u) if u and not re.match(r"^https?://", u) else u
+
+
+def three_of(ver):
+    """取三段号，用于「tar.gz 不允许跨三段」的判定。"""
+    parts = str(ver or "").strip().split(".")
+    while len(parts) < 3:
+        parts.append("0")
+    return ".".join(parts[:3])
+
+
 def _system_block(man, base, signed=True):
     return _payload_block(man.get("system"), base, "s2-base-pkg", system_version(), signed)
 
@@ -470,6 +503,43 @@ def check(force=False, cached=False):
 
             pkg = man.get("url") or ""
             pkg = _abs(pkg)
+            # ---- 两段载荷（schema 3）：base=fpk 基座、patch=tar.gz 补丁 ----
+            # 铁律：同一清单里两段并存 → 先装 fpk，装完再打补丁；
+            # tar.gz 不允许跨三段号，patch.min_base 必须等于设备当前的前三段。
+            base_blk = _pkg_block(man.get("base"), base, "fpk")
+            patch_blk = _pkg_block(man.get("patch"), base, "tar.gz")
+            # 顶层 version 是给不认识 base/patch 的老客户端看的（= fpk 基座版本）；
+            # 新客户端要把补丁号也算进「最新」，否则 2.0.8 上会看不见 2.0.8.1。
+            for _b in (base_blk, patch_blk):
+                if _b and _b.get("version") and _newer(_b["version"], latest):
+                    latest = _b["version"]
+            cur3 = three_of(cur)
+            need_base = bool(base_blk) and _vtuple(cur) < _vtuple(base_blk.get("version"))
+            if need_base:
+                first, kind = base_blk, "fpk"
+            elif patch_blk:
+                first, kind = patch_blk, "tar.gz"
+            else:
+                first, kind = None, str(man.get("kind") or "tar.gz")
+            min_base = str((patch_blk or {}).get("min_base") or man.get("min_base") or "")
+            if not need_base and kind == "tar.gz" and min_base and cur3 != min_base:
+                # 设备还不在同一三段号上：不能让 tar.gz 硬跨三段
+                out = {
+                    "ok": True, "enabled": True, "current": cur, "latest": latest,
+                    "has_update": True, "too_old": True,
+                    "notes": ("tar.gz 补丁只适用于 %s，当前 %s 需先安装完整 fpk。\n"
+                              % (min_base, cur)) + str(man.get("notes") or ""),
+                    "published": str(man.get("published") or ""),
+                    "size": int((patch_blk or man).get("size") or 0),
+                    "sha256": str((patch_blk or man).get("sha256") or "").lower(),
+                    "kind": "tar.gz", "url": (patch_blk or {}).get("url") or pkg, "mirrors": [],
+                    "min_from": min_base, "force": bool(man.get("force")),
+                    "source": url, "signed": signed, "checked": int(time.time()),
+                    "_ts": time.time(), "base": None, "patch": None,
+                }
+                _write_atomic(CACHE_FILE, json.dumps(out, ensure_ascii=False))
+                return out
+            src_blk = first or man
             out = {
                 "ok": True,
                 "enabled": True,
@@ -478,13 +548,18 @@ def check(force=False, cached=False):
                 "has_update": _newer(latest, cur),
                 "notes": str(man.get("notes") or ""),
                 "published": str(man.get("published") or ""),
-                "size": int(man.get("size") or 0),
-                "sha256": str(man.get("sha256") or "").lower(),
+                "size": int(src_blk.get("size") or 0),
+                "sha256": str(src_blk.get("sha256") or "").lower(),
                 # 载荷形态：fpk=整包交给应用中心安装（正规升级）；tar.gz=历史就地覆盖
-                "kind": str(man.get("kind") or "tar.gz"),
-                "url": pkg,
-                "mirrors": [_abs(u) for u in (man.get("mirrors") or [])],
+                "kind": kind,
+                "url": (src_blk.get("url") if first else pkg) or "",
+                "mirrors": [_abs(u) for u in (src_blk.get("mirrors") or [])] if first else
+                           [_abs(u) for u in (man.get("mirrors") or [])],
                 "min_from": str(man.get("min_from") or ""),
+                "min_base": min_base,
+                # 先 fpk 后 tar.gz 时，patch 作为第二段交给执行器串接
+                "base": base_blk if need_base else None,
+                "patch": patch_blk if need_base else None,
                 "force": bool(man.get("force")),
                 "source": url,
                 "signed": signed,
@@ -578,10 +653,12 @@ def start_update(body):
     job = {"version": info.get("current"), "from": info.get("current"),
            "root": APP_ROOT, "var": VAR_DIR, "etc": ETC_DIR,
            "signed": bool(info.get("signed")),
-           "app": None, "system": None, "heal": None}
+           "app": None, "system": None, "heal": None, "patch": None}
     if app_ok:
+        base_blk = info.get("base") or None
+        patch_blk = info.get("patch") or None
         job["app"] = {
-            "version": info["latest"],
+            "version": (base_blk or {}).get("version") or info["latest"],
             "kind": info.get("kind") or "tar.gz",
             "sha256": info["sha256"],
             "size": info.get("size") or 0,
@@ -590,6 +667,18 @@ def start_update(body):
             "notes": info.get("notes") or "",
         }
         job["version"] = info["latest"]
+        # 两段并存：fpk 装完后由脱离单元接着打这段 tar.gz（顺序不可颠倒）
+        if base_blk and patch_blk:
+            if str(patch_blk.get("min_base") or "") not in ("", three_of(base_blk.get("version"))):
+                return {"ok": False, "msg": "清单里补丁与基础包三段号不一致，拒绝执行",
+                        "check": info}
+            job["patch"] = {
+                "version": patch_blk.get("version"),
+                "kind": "tar.gz",
+                "sha256": patch_blk.get("sha256"),
+                "size": patch_blk.get("size") or 0,
+                "urls": [patch_blk["url"]] + list(patch_blk.get("mirrors") or []),
+            }
     if sys_ok:
         job["system"] = {
             "kind": sysblk.get("kind") or "s2-base-pkg",

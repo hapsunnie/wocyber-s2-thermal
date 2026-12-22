@@ -48,8 +48,9 @@ APP_CENTER_CLI = os.environ.get("S2_APPCENTER_CLI", "/usr/trim/bin/appcenter-cli
 # 所以这段必须活在独立单元里。它自己把结果写回 install-result.json，供升级回来后的卡片读。
 FPK_INSTALL_SH = r'''#!/bin/bash
 # S2 硬件管家 —— 整包升级执行段（由 s2update_apply.py 生成，独立 systemd 单元运行）
+# 顺序铁律：先装 fpk（本段主体），装完若清单还挂了 tar.gz 补丁，再由本段串接补丁。
 set -u
-DIR="$1"; ENVF="$2"; VOL="$3"; LOG="$4"; RES="$5"; VER="$6"
+DIR="$1"; ENVF="$2"; VOL="$3"; LOG="$4"; RES="$5"; VER="$6"; PJOB="${7:-}"; PVER="${8:-}"
 : > "$LOG"
 exec >>"$LOG" 2>&1
 echo "== $(date '+%F %T') 交给应用中心安装 v$VER"
@@ -66,9 +67,22 @@ for i in $(seq 1 150); do
   if [ "$got" = "$VER" ] && [ "$code" = "200" ]; then ok=1; break; fi
   sleep 2
 done
-echo "== $(date '+%F %T') 结束 ok=$ok 版本=$got http=$code"
+echo "== $(date '+%F %T') 基础包装完 ok=$ok 版本=$got http=$code"
+# ---- 第二段：tar.gz 补丁（只允许同三段号，清单已在上游校验）----
+if [ "$ok" = "1" ] && [ -n "$PJOB" ] && [ -f "$PJOB" ]; then
+  echo "== $(date '+%F %T') 开始应用补丁 v$PVER"
+  python3 /vol1/@appcenter/s2hwctl/server/s2update_apply.py "$PJOB"
+  prc=$?
+  pgot="$(tr -d '[:space:]' < /vol1/@appcenter/s2hwctl/server/VERSION 2>/dev/null)"
+  echo "== $(date '+%F %T') 补丁结束 rc=$prc 版本=$pgot"
+  if [ "$pgot" = "$PVER" ]; then
+    got="$pgot"
+  else
+    ok=0; code="patch:$prc"
+  fi
+fi
 cat > "$RES" <<JSON
-{"ok":$ok,"rc":$rc,"version":"$got","want":"$VER","http":"$code","at":"$(date '+%F %T')","log":"$LOG"}
+{"ok":$ok,"rc":$rc,"version":"$got","want":"${PVER:-$VER}","http":"$code","at":"$(date '+%F %T')","log":"$LOG"}
 JSON
 [ "$ok" = "1" ] && rm -rf "$DIR"
 exit 0
@@ -339,6 +353,26 @@ class Runner:
         m = re.match(r"^/vol(\d+)(?:/|$)", os.path.realpath(self.var))
         vol = m.group(1) if m else os.environ.get("S2_VOLUME", "1")
         ver = self.app.get("version")
+        # ---- 第二段：tar.gz 补丁先排好队，等 fpk 装完由安装段串接执行 ----
+        patch = self.job.get("patch") or None
+        pj, pver = "", ""
+        if patch:
+            pver = str(patch.get("version") or "")
+            pj = os.path.join(base, "patch-job.json")
+            pjob = {
+                "version": pver,
+                "from": str(self.job.get("from") or ver or ""),
+                "root": self.root, "var": self.var, "etc": self.etc,
+                "signed": bool(self.job.get("signed")),
+                "app": {"version": pver, "kind": "tar.gz",
+                        "sha256": patch.get("sha256"),
+                        "size": int(patch.get("size") or 0),
+                        "urls": list(patch.get("urls") or [])},
+                "system": None, "heal": None,
+            }
+            with open(pj, "w", encoding="utf-8") as f:
+                json.dump(pjob, f, ensure_ascii=False)
+            self.log("补丁已排队：v%s，等 fpk 装完后串接执行" % pver)
         sh = os.path.join(base, "do-install-%s.sh" % stamp)
         with open(sh, "w", encoding="utf-8", newline="\n") as f:
             f.write(FPK_INSTALL_SH.replace("__CLI__", APP_CENTER_CLI)
@@ -351,7 +385,7 @@ class Runner:
         self.status("installing", "已交给应用中心安装 v%s" % ver, self.span(80, *APP_PCT),
                     install_started=stamp)
         self.log("调用应用中心安装：install-local -d %s -v %s" % (d, vol))
-        args = ["/bin/bash", sh, d, envf, vol, log, result, ver]
+        args = ["/bin/bash", sh, d, envf, vol, log, result, ver, pj, pver]
         started = False
         try:
             r = self.run(["systemd-run", "--unit=s2hw-update-apply", "--collect",
