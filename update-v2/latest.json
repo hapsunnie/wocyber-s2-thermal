@@ -1,15 +1,15 @@
 {
-  "schema": 2,
+  "schema": 1,
   "app": "s2hwctl",
-  "kind": "fpk",
-  "version": "2.0.8",
+  "version": "2.0.8.1",
   "min_from": "2.0.5",
-  "published": "2026-12-23 00:06",
-  "notes": "风扇改为平滑跟随：跨档不再有突变顿挫，转速平顺、噪音更低。\n盘位灯新增「休眠绿心跳」并设为默认；原休眠橙改为休眠黄常亮，睡下的盘一眼可见。\n休眠的盘不再被反复探问唤醒，灯亮也不会带出寻道声，硬盘明显更安静。\n后台几乎不再写系统盘，长期运行更省、不掉速也不伤盘。\n硬盘状态与系统资源管理同口径，休眠与醒来即刻联动盘位灯，界面和灯不再错位。\n改过访问端口的机器，升级或重装不会再把端口写回默认。\n守护日志加上限轮转，长期运行不会无限增长。",
-  "size": 329070,
-  "sha256": "2bf411369e519562ce47207f6d2634ff380763448a32c931cf1f07681cfae2ce",
-  "url": "s2hwctl-2.0.8.fpk",
+  "published": "2026-12-23 00:33",
+  "notes": "升级完成后，卡片会准确显示「上一次从哪个版本升到哪个版本」，不再出现 v? 这样的问号。\n清理两处遗留：应用中心安装交棒时的状态字段缺失，以及界面读取路径不一致。",
+  "size": 270527,
+  "sha256": "2584dbe404f1e32b917624bf5d27837536a829f23160b797fbb3964d4f221bd1",
+  "url": "s2hw-update-2.0.8.1.tar.gz",
   "mirrors": [],
+  "files": 40,
   "system": {
     "type": "s2-base-pkg",
     "version": "1.0.10",
@@ -30,5 +30,5 @@
     "reboot": false
   },
   "sig_alg": "ed25519",
-  "sig": "f2Yj21RruILqfPIFPk11GhGo6K13qBibIldNZxj26DZITWqJRhEuhNisjhlWZHUrEPJecYlvqNTMjssP1l5oCA=="
+  "sig": "RIo2yYUARrkjolEC+WCRaOJlbbP2Wl7t1B96J9XNYU6SMoZJI6uxOJH9DkWQE7UUH48iEn/6JAnOSqH4iNubDg=="
 }
