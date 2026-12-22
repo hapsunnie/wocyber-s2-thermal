@@ -230,7 +230,7 @@ class Runner:
         raise RuntimeError("所有下载源均失败：%s" % last_err)
 
     def verify(self, path, want, label):
-        self.status("verifying", "校验%s sha256" % label)
+        self.status("verifying", "校验%s sha256" % label, self.span(8, lo, hi))
         h = hashlib.sha256()
         with open(path, "rb") as f:
             for buf in iter(lambda: f.read(1024 * 1024), b""):

@@ -4,13 +4,13 @@
   "kind": "fpk",
   "version": "2.0.8",
   "min_from": "2.0.5",
-  "published": "2026-12-23 01:55",
-  "notes": "更新卡片显示签名指纹：清单发布者公钥一眼可核\n更新过程中也能看到验签信息，不用等装完\n修复个别情况下完成状态不显示签名信息的问题",
+  "published": "2026-12-23 02:01",
+  "notes": "更新进度条改为实时推进，不再停在 0%\n点击更新后立即显示进度，重启期间也有进度参考",
   "size": 331468,
   "sha256": "062013262a71140d4ea6dab0107586e31d8ddd2d852bf3764f2fa4e655131beb",
   "url": "s2hwctl-2.0.8.fpk",
   "mirrors": [],
-  "latest": "2.0.8.2",
+  "latest": "2.0.8.3",
   "base": {
     "kind": "fpk",
     "version": "2.0.8",
@@ -21,11 +21,11 @@
   },
   "patch": {
     "kind": "tar.gz",
-    "version": "2.0.8.2",
+    "version": "2.0.8.3",
     "min_base": "2.0.8",
-    "size": 274146,
-    "sha256": "2c421e96ad1709c9ea4e992220ca2e4fb75ec740a11cbf697d2783bf1b0f48cb",
-    "url": "s2hw-update-2.0.8.2.tar.gz",
+    "size": 274614,
+    "sha256": "9aaf7f8aa8f83770b53cb5266a65ea5508114ced04bebd54b094911b78fe3e4a",
+    "url": "s2hw-update-2.0.8.3.tar.gz",
     "mirrors": [],
     "files": 40
   },
@@ -49,5 +49,5 @@
     "reboot": false
   },
   "sig_alg": "ed25519",
-  "sig": "xpOEjgFLiptHqcK3kqHThm8G2F0PIYcHN8k7zX8lBCnv+izyMbErl+WuQsiNDRdYuxLnYGQeQwfMWviZBRN8CQ=="
+  "sig": "2kMP8TrLWFej+SdmjgNllGxY0JiG6qSnbS6c+t9YTTMlzQR9xVmXLaA+wafawr4lBdKUyLot8UEa/8uQxx1fCA=="
 }

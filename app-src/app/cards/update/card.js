@@ -16,7 +16,7 @@
   root.dataset.mounted = '1';
 
   var NAMES = { app: 'S2 硬件管家', system: '基础包（含 DTB）', heal: '自愈包' };
-  var poll = 0, busy = false, D = null, lastPct = 0;
+  var poll = 0, busy = false, D = null, lastPct = 0, t0 = 0;
 
   function q(k) { return root.querySelector('[data-upd="' + k + '"]'); }
 
@@ -196,6 +196,15 @@
     var pct = Number(job.pct || 0);
     if (running) { if (pct > lastPct) lastPct = pct; else pct = lastPct; }
     else { lastPct = 0; }
+    /* 本机实际耗时：下载+覆盖约 3 秒跑完 0→67%，紧接着应用重启会断线 20~40 秒。
+       断线期间页面拿不到新 pct，条就会冻在很小的值上（看着像"卡 0%"）。
+       这里按时间做一条兜底曲线，封顶 64%（低于 restarting 的 67.2%），
+       真实 pct 更高时永远以真实值为准。 */
+    if (running && t0) {
+      var est = Math.min(64, 64 * (1 - Math.exp(-(Date.now() - t0) / 12000)));
+      if (est > pct) pct = est;
+    }
+    if (!running) t0 = 0;
     if (bw) { bw.style.display = running ? '' : 'none'; bw.hidden = !running; }
     if (bar && running) bar.style.width = Math.max(2, pct) + '%';
 
@@ -265,7 +274,7 @@
         if (r && r.ok) { D = r.data; paint(); }
         else schedulePoll();
       }).catch(function () { schedulePoll(); });
-    }, 2500);
+    }, 1200);
   }
 
   function act(op, params) {
@@ -273,7 +282,15 @@
     setBusy(true);
     run(op, params).then(function (r) {
       if (r && r.data) D = r.data;
+      /* 点完更新立刻切到"正在更新"：不等下一次轮询，否则 3 秒的窗口很容易一次都抓不到 */
+      if (op === 'update' && r && r.ok) {
+        if (!D) D = {};
+        t0 = Date.now(); lastPct = 0;
+        D.running = true;
+        D.job = { state: 'starting', msg: '准备更新', pct: 0 };
+      }
       setBusy(false);
+      if (r && r.ok && op === 'update') schedulePoll();
       if (!r || !r.ok) {
         var foot = q('foot');
         if (foot) { foot.className = 'hint bad'; foot.innerHTML = '<b>操作失败</b>　' + esc((r && r.msg) || ''); }
