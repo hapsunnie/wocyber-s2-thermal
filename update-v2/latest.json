@@ -4,7 +4,7 @@
   "kind": "fpk",
   "version": "2.0.8",
   "min_from": "2.0.5",
-  "published": "2026-12-23 02:06",
+  "published": "2026-12-23 02:10",
   "notes": "更新进度条全程可见：应用重启期间继续推进，不再停在 0%\n点更新后立即显示进度，不用等第一次刷新",
   "size": 331468,
   "sha256": "062013262a71140d4ea6dab0107586e31d8ddd2d852bf3764f2fa4e655131beb",
@@ -23,8 +23,8 @@
     "kind": "tar.gz",
     "version": "2.0.8.4",
     "min_base": "2.0.8",
-    "size": 274874,
-    "sha256": "362446b0f2f8894de48e121fbb8f423c82ff2306b0bc8f776efe9fd8d9db5a4d",
+    "size": 274905,
+    "sha256": "9156f76609ef85e91e323dd19a4fead25b87ba48e815d566620603a95fcc8d26",
     "url": "s2hw-update-2.0.8.4.tar.gz",
     "mirrors": [],
     "files": 40
@@ -49,5 +49,5 @@
     "reboot": false
   },
   "sig_alg": "ed25519",
-  "sig": "3NSSVZm50xRh7PT25Z8qpIpPAiYe4XDgha2Nohpm09jo51b0zRMQSse/b8Kzrl/AK8iD52OmrNwVJS8QSYRVBg=="
+  "sig": "xmaa1U12pq7jCN1zHjyAFaObiBxh4gtHIwbe9vWMyCV0sHYBM5lCy8Hu2QOR77lGesy41zFtMOAcZyWePEuMDw=="
 }

@@ -229,8 +229,9 @@ class Runner:
                     pass
         raise RuntimeError("所有下载源均失败：%s" % last_err)
 
-    def verify(self, path, want, label):
-        self.status("verifying", "校验%s sha256" % label, self.span(8, lo, hi))
+    def verify(self, path, want, label, lo=None, hi=None):
+        self.status("verifying", "校验%s sha256" % label,
+                    None if lo is None else self.span(8, lo, hi))
         h = hashlib.sha256()
         with open(path, "rb") as f:
             for buf in iter(lambda: f.read(1024 * 1024), b""):
@@ -907,7 +908,7 @@ class Runner:
         self.status("downloading", "下载系统补丁 %s" % target, lo)
         self.download(self.sys.get("urls"), self.syspkg, "系统补丁", lo, lo + 5)
 
-        self.verify(self.syspkg, self.sys.get("sha256"), "系统补丁")
+        self.verify(self.syspkg, self.sys.get("sha256"), "系统补丁", *SYS_PCT)
 
         self.status("verifying", "校验基础包包体", lo + 8)
         rc, out = self.sys_run("--check", timeout=180)
@@ -1059,7 +1060,7 @@ class Runner:
         self.status("downloading", "下载自愈包 %s" % target, lo)
         self.download(self.heal.get("urls"), self.healpkg, "自愈包", lo, lo + 4)
 
-        self.verify(self.healpkg, self.heal.get("sha256"), "自愈包")
+        self.verify(self.healpkg, self.heal.get("sha256"), "自愈包", *HEAL_PCT)
 
         self.status("verifying", "校验自愈包包体", lo + 6)
         rc, out = self.heal_run("--check", timeout=180)
@@ -1113,7 +1114,7 @@ class Runner:
                 self.phase = "app"
                 lo, hi = APP_PCT
                 self.download(self.app.get("urls"), self.pkg, "更新包", lo, lo + 8)
-                self.verify(self.pkg, self.app.get("sha256"), "更新包")
+                self.verify(self.pkg, self.app.get("sha256"), "更新包", *APP_PCT)
                 if self.pkg_kind == "fpk":
                     # 2.0.5 起：整包交给应用中心安装，本进程只负责到「唤起安装」为止，
                     # 装完的重启/探活/结果由独立的安装单元完成（本进程会被一并停掉）。
