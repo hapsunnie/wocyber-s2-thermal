@@ -265,6 +265,25 @@ def verify_manifest(man, pub):
     return True, ""
 
 
+def key_fingerprint(pub):
+    """更新源公钥指纹（sha256 前 16 位 hex）：卡片上给用户核对「清单由哪把钥匙签的」。
+
+    只做展示，不参与验签判定 —— 判据始终是 verify_manifest 的 ed25519 结果。
+    """
+    try:
+        if not pub:
+            return ""
+        return hashlib.sha256(pub).hexdigest()[:16]
+    except Exception:
+        return ""
+
+
+def trust_info(pub, signed=True, pkg_sha=""):
+    """清单层信任信息：算法 + 公钥指纹 + 本次载荷 sha256 前 16 位。"""
+    return {"alg": SIG_ALG, "key_fp": key_fingerprint(pub), "signed": bool(signed),
+            "pkg_sha": str(pkg_sha or "")[:16]}
+
+
 # ---------------------------------------------------------------- 状态
 def read_status():
     try:
@@ -566,6 +585,9 @@ def check(force=False, cached=False):
                 "checked": int(time.time()),
                 "_ts": time.time(),
             }
+            # 清单层信任信息：卡片上显示「已验签 + 公钥指纹 + 本次载荷 sha256 前 16 位」。
+            # 老的缓存里没有这段，卡片按缺失处理即可，不影响任何判定。
+            out["trust"] = trust_info(pub, signed, out.get("sha256"))
             if out["min_from"] and _vtuple(cur) < _vtuple(out["min_from"]):
                 out["has_update"] = True
                 out["too_old"] = True

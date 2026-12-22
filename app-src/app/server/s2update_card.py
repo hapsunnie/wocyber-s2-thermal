@@ -221,6 +221,8 @@ def _view(force=False):
         "hub_version": _hub_version(),
         "remote": remote,
         "signed": bool(info.get("signed")),
+        # 清单层信任信息（算法 / 公钥指纹 / 载荷 sha256 前 16 位）：卡片显示这一行
+        "trust": info.get("trust") or {},
         "source": info.get("source") or "",
         "checked": time.strftime("%m-%d %H:%M", time.localtime(checked)) if checked else "",
         "check_ok": bool(info.get("ok")),
@@ -239,16 +241,19 @@ def _job_view():
     # install-result.json 里没有这两个字段，必须从这里补，否则卡片只能显示「v? → vX」
     frm = str(job.get("from") or "")
     ts = job.get("ts") or 0
+    # 包签名信息只写在 status.json（解包时落盘），install-result 里没有，必须在这里带过去
+    ps = job.get("pkg_sign") or {}
     ir = _install_result()
     if ir:
         if ir.get("ok"):
             return {"state": "done", "pct": 100,
                     "msg": "已升级到 v%s（应用中心安装完成）" % (ir.get("version") or "?"),
                     "version": ir.get("version") or "", "from": frm, "ts": ts,
-                    "install": ir}
+                    "pkg_sign": ps, "install": ir}
         return {"state": "failed", "pct": 0,
                 "msg": "应用中心安装失败（rc=%s），日志 %s" % (ir.get("rc"), ir.get("log") or ""),
-                "version": ir.get("version") or "", "from": frm, "ts": ts, "install": ir}
+                "version": ir.get("version") or "", "from": frm, "ts": ts,
+                "pkg_sign": ps, "install": ir}
     return job
 
 

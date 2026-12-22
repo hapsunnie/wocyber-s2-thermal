@@ -1,15 +1,34 @@
 {
-  "schema": 2,
+  "schema": 3,
   "app": "s2hwctl",
   "kind": "fpk",
   "version": "2.0.8",
   "min_from": "2.0.5",
-  "published": "2026-12-23 00:58",
-  "notes": "风扇改为平滑跟随：跨档不再有突变顿挫，转速平顺、噪音更低。\n盘位灯新增「休眠绿心跳」并设为默认；原休眠橙改为休眠黄常亮，睡下的盘一眼可见。\n休眠的盘不再被反复探问唤醒，灯亮也不会带出寻道声，硬盘明显更安静。\n后台几乎不再写系统盘，长期运行更省、不掉速也不伤盘。\n硬盘状态与系统资源管理同口径，休眠与醒来即刻联动盘位灯，界面和灯不再错位。\n改过访问端口的机器，升级或重装不会再把端口写回默认。\n守护日志加上限轮转，长期运行不会无限增长。",
+  "published": "2026-12-23 01:12",
+  "notes": "更新卡片新增签名信息：显示发布者证书指纹与包内校验结果\n两段式升级：装完整包后自动接上补丁，不用再点一次\n修复「上次更新完成」里来源版本号显示为问号的问题",
   "size": 331468,
   "sha256": "062013262a71140d4ea6dab0107586e31d8ddd2d852bf3764f2fa4e655131beb",
   "url": "s2hwctl-2.0.8.fpk",
   "mirrors": [],
+  "latest": "2.0.8.1",
+  "base": {
+    "kind": "fpk",
+    "version": "2.0.8",
+    "size": 331468,
+    "sha256": "062013262a71140d4ea6dab0107586e31d8ddd2d852bf3764f2fa4e655131beb",
+    "url": "s2hwctl-2.0.8.fpk",
+    "mirrors": []
+  },
+  "patch": {
+    "kind": "tar.gz",
+    "version": "2.0.8.1",
+    "min_base": "2.0.8",
+    "size": 274057,
+    "sha256": "f103176a312669839c37d598c6699086e9181d44f8a4467082c258ef688e16b5",
+    "url": "s2hw-update-2.0.8.1.tar.gz",
+    "mirrors": [],
+    "files": 40
+  },
   "system": {
     "type": "s2-base-pkg",
     "version": "1.0.10",
@@ -30,5 +49,5 @@
     "reboot": false
   },
   "sig_alg": "ed25519",
-  "sig": "3xk8Mw7LOqAlc68YFx/+3CqO84tO18ga/TKll/+mr4dyPdn2LKSS6U+2Okm6HpTiCZYDVaVMKNxRNgJhLhfNDQ=="
+  "sig": "bmRN2GykvVxgSY0ioKHXAQ4CxhV4cdMnNxSaD+7dp+bKrBlIMtQzStm0qRgeCwML4GhMDhvkFm0btKngWh8UDg=="
 }

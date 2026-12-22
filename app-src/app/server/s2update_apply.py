@@ -259,6 +259,56 @@ class Runner:
         return os.path.join(os.path.realpath(self.upd),
                             "install-%s.log" % time.strftime("%Y%m%d-%H%M%S"))
 
+    def fpk_sign(self, d):
+        """读 fpk 里的开发者签名（META-INF）：证书指纹 + 包内校验表核对结果。
+
+        在线更新这条路上，签名在应用中心界面上是看不到的（只有一句「接受来自本地
+        应用的签名风险」），所以只能由我们自己把证书指纹和校验结果读出来给用户看。
+        只做展示与留痕，放行判定仍在应用中心那一侧。
+        """
+        repo = os.path.join(d, "META-INF")
+        info = {"alg": "", "cert_fp": "", "cert_ok": False, "checks": "", "checks_ok": False}
+        want = ""
+        try:
+            with open(os.path.join(repo, "signature.json"), "r", encoding="utf-8") as f:
+                sig = json.load(f)
+            info["alg"] = str(sig.get("algorithm") or "")
+            want = str(sig.get("certificate_sha256") or "").lower()
+        except Exception:
+            pass
+        try:
+            with open(os.path.join(repo, "developer.crt"), "rb") as f:
+                got = hashlib.sha256(f.read()).hexdigest()
+            info["cert_fp"] = got[:16]
+            info["cert_ok"] = bool(want) and got == want
+        except Exception:
+            pass
+        try:
+            with open(os.path.join(repo, "checksums.json"), "r", encoding="utf-8") as f:
+                files = (json.load(f) or {}).get("files") or []
+            ok = 0
+            for e in files:
+                rel = str(e.get("path") or "").lstrip("./")
+                if not rel or ".." in rel.split("/"):
+                    continue
+                try:
+                    with open(os.path.join(d, rel), "rb") as fh:
+                        if hashlib.sha256(fh.read()).hexdigest() == \
+                                str(e.get("sha256") or "").lower():
+                            ok += 1
+                except Exception:
+                    pass
+            info["checks"] = "%d/%d" % (ok, len(files))
+            info["checks_ok"] = bool(files) and ok == len(files)
+        except Exception:
+            pass
+        self.log("包签名：%s 证书 %s（%s），包内校验 %s%s"
+                 % (info["alg"] or "无", info["cert_fp"] or "无证书",
+                    "匹配" if info["cert_ok"] else "未匹配",
+                    info["checks"] or "无校验表",
+                    "" if info["checks_ok"] else "（有不符项）"))
+        return info
+
     def fpk_prepare(self):
         self.status("extracting", "解包升级包", self.span(12, *APP_PCT))
         d = self.fpk_dir_path()
@@ -277,6 +327,8 @@ class Runner:
         for f in ("manifest", "app.tgz"):
             if not os.path.isfile(os.path.join(d, f)):
                 raise RuntimeError("不是合法的 fpk：缺少 %s" % f)
+        # 校验表里含 app.tgz，必须在解出/删掉它之前算
+        sign = self.fpk_sign(d)
         appdir = os.path.join(d, "app")
         os.makedirs(appdir, exist_ok=True)
         with tarfile.open(os.path.join(d, "app.tgz"), "r:gz") as tf:
@@ -297,6 +349,9 @@ class Runner:
         if r.returncode != 0:
             raise RuntimeError("预检失败（py_compile）：%s" % (r.stderr or r.stdout)[-500:])
         self.log("解包与预检通过（%d 个 py），安装目录 %s" % (len(pys), d))
+        # 落进 status.json：卡片在「正在更新 / 已交给应用中心」两态都能显示这行
+        self.status("extracting", "解包升级包 · 包签名 %s" % (sign.get("cert_fp") or "无"),
+                    pkg_sign=sign)
         return d
 
     @staticmethod

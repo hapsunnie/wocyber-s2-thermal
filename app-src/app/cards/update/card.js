@@ -202,12 +202,19 @@
     if (foot) {
       foot.className = 'hint';
       var html = '';
+      /* 包签名（应用中心不会显示签名者）：证书指纹 + 包内校验表结果，随进度一起露出来 */
+      var ps = job.pkg_sign || {};
+      var pkgTail = '';
+      if (ps.cert_fp) {
+        pkgTail = '　·　包签名 ' + esc(ps.cert_fp) +
+          (ps.checks ? '（包内校验 ' + esc(ps.checks) + (ps.checks_ok ? ' 通过）' : ' 有不符）') : '');
+      }
       if (restarting) {
         html = '<b>正在更新</b>　' + esc(job.msg || '正在重启应用，页面会短暂断开') +
-          '（' + Math.round(pct) + '%）';
+          '（' + Math.round(pct) + '%）' + pkgTail;
       } else if (running) {
         html = '<b>正在更新</b>　' + esc(job.msg || job.state || '') +
-          '（' + Math.round(pct) + '%）';
+          '（' + Math.round(pct) + '%）' + pkgTail;
       } else if (job.state === 'failed') {
         foot.className = 'hint bad';
         html = '<b>上次更新失败</b>　' + esc(job.msg || '') +
@@ -215,7 +222,7 @@
       } else if (job.state === 'done') {
         html = '<b>上次更新完成</b>　v' + esc(job.from || '?') + ' → v' +
           esc(job.version || '?') +
-          (job.ts ? '　' + new Date(Number(job.ts) * 1000).toLocaleString() : '');
+          (job.ts ? '　' + new Date(Number(job.ts) * 1000).toLocaleString() : '') + pkgTail;
       } else if (d.checking && !d.check_ok) {
         html = '<b>检查中</b>　正在联网检查更新源…';
       } else if (!d.check_ok && d.check_msg) {
@@ -226,7 +233,9 @@
         html = '<b>未发现新版本</b>　' + esc(d.check_msg) +
           (d.source ? '　·　源 ' + esc(String(d.source).replace(/^https?:\/\//, '').split('/')[0]) : '');
       } else {
+        var tr = d.trust || {};
         html = '<b>' + (d.signed ? '清单已验签' : '清单未签名（只允许应用层）') + '</b>' +
+          (tr.key_fp ? '　' + esc(tr.alg || 'ed25519') + ' 公钥 ' + esc(tr.key_fp) : '') +
           (d.source ? '　源 ' + esc(String(d.source).replace(/^https?:\/\//, '').split('/')[0]) : '');
       }
       foot.innerHTML = html;
