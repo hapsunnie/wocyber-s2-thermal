@@ -16,7 +16,7 @@
   root.dataset.mounted = '1';
 
   var NAMES = { app: 'S2 硬件管家', system: '基础包（含 DTB）', heal: '自愈包' };
-  var poll = 0, busy = false, D = null, lastPct = 0, t0 = 0;
+  var poll = 0, busy = false, D = null, lastPct = 0, t0 = 0, tick = 0;
 
   function q(k) { return root.querySelector('[data-upd="' + k + '"]'); }
 
@@ -116,7 +116,7 @@
     });
   }
 
-  function paint() {
+  function paint(noPoll) {
     var d = D;
     if (!d) return;
     var on = !!d.enabled;
@@ -204,7 +204,7 @@
       var est = Math.min(64, 64 * (1 - Math.exp(-(Date.now() - t0) / 12000)));
       if (est > pct) pct = est;
     }
-    if (!running) t0 = 0;
+    if (!running) { t0 = 0; stopTick(); }
     if (bw) { bw.style.display = running ? '' : 'none'; bw.hidden = !running; }
     if (bar && running) bar.style.width = Math.max(2, pct) + '%';
 
@@ -255,7 +255,22 @@
       foot.innerHTML = html;
     }
 
-    if (running || d.checking) schedulePoll();
+    /* noPoll：由本地推进定时器触发的重绘，不能顺手把轮询重排掉，否则轮询永远发不出去 */
+    if (!noPoll && (running || d.checking)) schedulePoll();
+  }
+
+  /* 断线期间（应用重启，状态接口 20~40 秒无响应）也要让条继续走：
+     独立计时器按 time 估算值重绘，恢复后拿到真实 done 就停。 */
+  function startTick() {
+    if (tick) return;
+    tick = setInterval(function () {
+      if (!t0 || !D || !D.running) return;
+      paint(true);
+    }, 400);
+  }
+
+  function stopTick() {
+    if (tick) { clearInterval(tick); tick = 0; }
   }
 
   function setBusy(b) {
@@ -288,6 +303,7 @@
         t0 = Date.now(); lastPct = 0;
         D.running = true;
         D.job = { state: 'starting', msg: '准备更新', pct: 0 };
+        startTick();
       }
       setBusy(false);
       if (r && r.ok && op === 'update') schedulePoll();
