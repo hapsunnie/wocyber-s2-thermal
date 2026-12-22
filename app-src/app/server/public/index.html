@@ -227,7 +227,9 @@ label.row > input[type=text],label.row > input[type=password],label.row > select
       </select>
     </label>
     <div class="btns"><button id="p-ovr-apply">应用</button></div>
+    <details><summary>说明</summary>
     <p class="hint">默认就是系统原生：绿常亮、红灭，本应用不写这支灯。自动：插着网线亮绿灯，拔掉亮红灯。原色以外的选择会标橙。</p>
+    </details>
   </section>
 
   <section class="card col-4">
@@ -242,7 +244,9 @@ label.row > input[type=text],label.row > input[type=password],label.row > select
       </select>
     </label>
     <div class="btns"><button id="d-ovr-apply">应用</button></div>
+    <details><summary>说明</summary>
     <p class="hint">绿色心跳（默认）：盘睡下时绿灯亮 2 秒、灭 2 秒缓缓明灭，睡着的盘一眼可见，又不像读写灯那样快闪；醒着照旧绿闪。点亮由管家在自己的巡检拍里完成，只多两次写节点，不占内存、CPU 开销可忽略。黄色：睡下时红绿两支灯同时常亮（本机两支独立二值灯，同亮呈草黄），进入与退出休眠各写两次节点，此后一个字节都不写，不做软件 PWM、不做用户态翻转，单核开销为零。系统原生：绿灯交回内核 ata，写一次后彻底放手。</p>
+    </details>
   </section>
 
   <section class="card col-4">
@@ -254,9 +258,11 @@ label.row > input[type=text],label.row > input[type=password],label.row > select
       <button id="b-test">试听</button>
       <button class="ghost" id="b-save">保存为默认</button>
     </div>
+    <details><summary>说明</summary>
     <p class="hint">只管开机、关机这两声提示音，关掉就是整机开关机都不响，适合不想听见动静的人。温度过高、风扇故障这类报警照旧会响，不受这里影响。</p>
     <p class="hint">前置条件：本应用只负责写这份开关和「试听」；真正的开机 / 关机提示音由内置脚本 <code>20-开关机声光特效.sh</code> 播放。没执行过那个脚本时，这里改开关只写配置，开关机不会响（试听仍会响）。</p>
     <p class="hint">「固定声光特效」管的是生命周期：勾上后卸载、停用本应用都不动它，脚本、两个 glow unit 与关机末段兜底钩子保留并保持 enabled；取消勾选则停用或卸载时都会把它停掉并删除，下次启用应用时按应用脚本区那份自动装回来。</p>
+    </details>
   </section>
 
   <!-- ================= 风扇 ================= -->
