@@ -18,21 +18,31 @@ DTB 已经把 LED、蜂鸣器、pwm-fan 做成标准节点，这里只把「策�
     （led-boot.service / led-shutdown.service）负责；它们跑着时（写 /run/led-boot、
     /run/led-shutdown）守护绝不碰电源灯，免得两边抢同一支灯。开机、关机那两声提示音
     也由那个包播放，开关读 /etc/s2hwctl/beep.conf 的 BEEP_PROMPT。
-  - 盘位灯：auto 保留内核 ata 触发器的活动闪烁；orange 只在盘休眠（standby /
-    sleeping）时显示橙色常亮（红灯常亮 + 绿灯 45% 软件 PWM），盘醒着时照样交回
-    内核 ata 闪；off 强制全灭。
+  - 盘位灯：heartbeat（默认）在盘休眠（standby / sleeping）时做单绿心跳 —— 每拍点亮
+    2 s 再熄灭、灭 2 s，缓慢明灭（本机灯是二值灯、也没有 timer / transient 触发器，
+    内核心跳的快双跳节律看着像读写灯，故由守护自己点亮）；开销只有每拍两次 sysfs 写
+    与一次 sleep，不占 CPU / 内存。盘醒着时照样交回内核 ata 闪；orange（历史档位名，
+    观感为黄）在盘休眠时让红绿两支灯同时常亮 —— 常量亮度、只在进出休眠各写两次节点，
+    不做软件 PWM、不做用户态翻转，单核开销为零；auto 每拍纠偏、只读亮度上报；
+    restore 写一次就放手；off 强制全灭。
   - 风扇：CPU 与硬盘温度各自 4 锚点插值取大者，翻译成内核已注册的冷却档位
     （DTB cooling-levels 0/76/128/178/224/255，新 DTB 实测），写 cooling_device 的
     cur_state —— 不自造档位表、也不直接写 pwm1_enable（该驱动不实现标准语义）。
     接管前先把 governor 关掉（thermal_zone/mode=disabled），否则和内核 step_wise 互抢；
-    曲线不足 30% 不起转（启动保护约 25%），转起来后按 2℃ 下沿滞回才停。
+    曲线不足 30% 不起转（启动保护约 25%）；起停与升降不靠温度回差，改由恒定速率
+    限速器执行 —— 输出直写 hwmon 的 pwm1（256 级），升档恒定 1.30 %/s、降档恒定
+    0.45 %/s（`fan.conf` 的 `FAN_RISE_RATE` / `FAN_FALL_RATE` 可调），与档宽无关，
+    因此跨锚点没有换挡突变、没有平台段；cur_state
+    同时跟到最近的量化档，只作内核接手时的兜底。目标为最高档立即 100%，目标为 0
+    需先在 30% 门槛连守 3 拍（详见 Fan._step）。
     MODE=native（卡片「系统默认」）与停用 / 卸载：把 mode 写回 enabled，交回内核
-    thermal 兜底（本机 DTB r1：70℃ 起转、75℃ 拉到高档、85℃ 降频，到线由内核按 cooling-levels 调档）；交不回去时
+    thermal 兜底（本机 DTB r3：62℃ 起转 30%、70℃ 50%、75℃ 88%、80℃ 满速、85℃ 降频，到线由内核按 cooling-levels 调档）；交不回去时
     守护继续按曲线跑，绝不把风扇晾在旧档位上。
 
 配置（都由控制台/卡片写，守护每拍重读）：
   /etc/s2hwctl/fan.conf         曲线锚点 + 生效 profile（MODE=native 时另带 NATIVE_OWNER）
-  /etc/s2hwctl/led-override.conf  POWER_LED=auto|off|restore  SATA_LED=auto|orange|off
+  /etc/s2hwctl/led-override.conf  POWER_LED=auto|off|restore
+                                  SATA_LED=heartbeat|orange|auto|restore|off
 
 没有任何补丁、没有 DTB 刷写、没有自愈、没有 chattr。
 """
@@ -51,8 +61,33 @@ import time
 TICK = 4                       # 秒；风扇与灯的状态机节拍
 MIN_FAN_DUTY = 30              # 起转门槛（%）：曲线算出来 ≥30 才转，<30 直接关 0
                                # 这块风扇的启动保护约 25%，20% 级有可能根本起不来
-FAN_HYST_C = 2.0               # 停转滞回（℃）：与内核 trip 的 hyst=2000 同口径，
-                               # 只管下沿——转起来后要低 2℃ 才停
+FAN_RISE_RATE = 1.30           # 升档速率（%/s，恒定）：目标升高时每秒最多抬多少，
+                               # 与"落在哪一段"无关。1.30 等价于原先的 15 s/档。
+                               # 目标为最高档时不走这里 —— 立即 100%。
+FAN_FALL_RATE = 0.45           # 降档速率（%/s，恒定）：目标降低时每秒最多落多少。
+                               # 0.45 相当于 100→70 走 68 s、70→0 走约 104 s
+                               # （含 30% 起转门槛上守 3 拍）。
+FAN_OFF_TICKS = 3              # 目标为 0 时，先降到起转门槛（30%），再连守 3 拍
+                               # （12 s）才真降到 0。门槛那一点的抖动由这条时间确认
+                               # 压住，替代原来的 2℃ 温度回差。
+HDD_SAMPLE_S = 15              # 秒；机械盘温度的采样间隔，与 TICK 解耦。
+DISK_IDLE_CONF = "/usr/trim/etc/disk_idle"   # fnOS 自己的「空闲多久让盘停转」策略
+# [pwr-hint] 界面核对出的「每盘真实电源状态」，由服务端（hwctl）按需查询后写进 tmpfs。
+# 只读、可缺、90 秒过期：有人在看界面时用它把灯和休眠指示立刻对齐真实状态，
+# 没人看时文件过期即失效，退回本守护的内核 I/O 账本。它绝不参与温度采样口径，
+# 只影响「这盘现在算不算睡着」。格式：ts=<epoch> + sda=standby 这样的逐盘行。
+PWR_HINT = "/run/s2hwctl/hdd-pwr"
+PWR_HINT_TTL = 90
+ASLEEP_EARLY = 30              # 秒；比系统阈值**提前**这么多就判「睡下」。
+                               # 方向必须是提前而不是滞后：读 temp1_input 会唤醒盘，
+                               # 一旦判晚，就会在盘刚停转时把它读醒、永远睡不住；
+                               # 判早的代价只是灯早亮半分钟、温度晚采一会儿，无害。
+_io_state = {}                 # dev -> [上次 I/O 计数, 上次变化时刻]；见 disk_power
+_pwr_known = {}                # dev -> 启动后是否已校准过一次（此后不再问盘）
+                               # TICK=4 s 是给界面刷新的节拍，盘温本身在这台机器上
+                               # 15 s 才变一次（drivetemp 的值在 15 s 窗口内恒定），
+                               # 4 s 一采等于同一次实测值读 4 遍，白付一次 hdparm -C
+                               # 的子进程开销。fan.conf 里 HDD_SAMPLE_S 可调。
 FAN_MODE_NATIVE = "native"     # MODE=native（卡片「系统默认」）：把 pwm1 交回系统
                                # （内核 thermal 或 fnOS 自带风扇服务），守护不再写
 # 镜像内嵌温控引擎（s2-base-pkg 1.0.6 起由基础包落地：引擎 + service + timer）。
@@ -66,8 +101,19 @@ EXT_FAN_OWNER = "/run/s2-fan-hdd.owner"
 CONF_DIR = "/etc/s2hwctl"
 FAN_CONF = os.path.join(CONF_DIR, "fan.conf")
 LED_CONF = os.path.join(CONF_DIR, "led-override.conf")
-STATUS = "/var/lib/s2hwctl/fan-status"
+# [status-tmpfs] 实时快照落 /run（tmpfs=内存），不落 /var/lib（eMMC）：
+# 这份快照的唯一用途是"守护进程 → web 后端 / 卡片脚本 / 诊断脚本"的跨进程读数，
+# 每 4 秒整文件重写一次，写 eMMC 等于每天 2 万多笔 btrfs CoW（元数据 + 新 extent，
+# 实际写放大 3~4 倍），而它的内容下一秒就作废、掉电/重启后守护一拍内自己重建。
+# 因此放内存盘：读写依旧是普通文件（shell 与 python 都能直接读），零 eMMC 写入。
+# 旧路径 /var/lib/s2hwctl/fan-status 只用于升级时清掉上一版留下的那份残留，不读也不写。
+STATUS = "/run/s2hwctl/fan-status"
+STATUS_LEGACY = "/var/lib/s2hwctl/fan-status"
 LOG = "/var/log/s2hw-daemon.log"
+LOG_MAX = 256 * 1024                 # 日志上限 256 KB，超过即轮转一份 .1 后重开
+                                     # （按实测 80~100 B/行、稳态几十行/天，够存半年以上，
+                                     #  一年写 eMMC 不到 10 MB，故留在 /var/log 而不搬 /run，
+                                     #  重启后仍能回看上一轮的状态跳变与异常）
 LED_DIR = "/sys/class/leds"
 SHUTDOWN_FLAG = "/run/led-shutdown"   # 美化包 led-shutdown 写的关机标记，与本应用无关
 LED_BOOT_FLAG = "/run/led-boot"        # 系统级开机指示（永久层 led-boot.service 在闪，守护让位）
@@ -84,9 +130,18 @@ THERMAL_GLOB = "/sys/class/thermal/thermal_zone*"
 COOLDEV_GLOB = "/sys/class/thermal/cooling_device*"
 SATA_LABEL_RE = re.compile(r"^(?:sata|hdd|disk)(\d*):(green|red|blue)$")
 
-PWM_DUTY_GREEN = 45           # 橙色里的绿光占空比（%）：这颗绿芯比红芯亮得多，
-                              # 两路全亮看到的是草绿不是橙，所以绿要降到 ~45% 再混红
+PWM_DUTY_GREEN = 45           # 软 PWM 混色用的绿光占空比（%）——仅历史遗留常量。
+                              # 「休眠黄常亮」已改成红绿双灯常量同亮（零开销），
+                              # 不再有用户态翻转，这个值和下面的周期只作备用。
 PWM_PERIOD = 0.010            # 100 Hz，肉眼看不到闪烁
+SATA_BEAT_MS = 2000           # 休眠「绿心跳」每次亮起的毫秒数：亮 2 s、灭 2 s。
+                              # 盘位灯是二值灯（max_brightness=1），这块板子又没编
+                              # timer / transient 触发器，内核 heartbeat 的节律写死成
+                              # 「快双跳 + 停顿」，观感就是硬盘读写灯。所以心跳不再交给
+                              # 内核触发器，改成守护每拍（TICK=4 s）亮 2 s 再灭 2 s：
+                              # 一拍里半亮半灭，是缓慢的明灭。主循环按 TICK 补偿时间，
+                              # 这 2 s 不会把节拍拖慢。代价只有两次 sysfs 写和一个 sleep
+                              #（睡不占 CPU），比软件 PWM 便宜三个数量级
 
 RUNNING = True
 
@@ -95,7 +150,7 @@ def log(msg):
     line = "%s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), msg)
     sys.stderr.write(line)
     try:
-        if os.path.exists(LOG) and os.path.getsize(LOG) > 512 * 1024:
+        if os.path.exists(LOG) and os.path.getsize(LOG) > LOG_MAX:
             os.replace(LOG, LOG + ".1")
         with open(LOG, "a", encoding="utf-8") as f:
             f.write(line)
@@ -212,28 +267,83 @@ def slot_device(slot):
     return ""
 
 
-def disk_power(dev):
-    """盘的电源状态：active / idle / standby / sleeping / unknown。
+def io_sig(dev):
+    """盘的累计 I/O 次数（读完成 + 写完成）。
 
-    用 ATA CHECK POWER MODE（hdparm -C）—— 只查询，不读扇区、不唤醒盘，
-    也不会把它的 spindown 倒计时重置。
+    只读 /sys 里的计数器，一个字节都不碰盘：有真实 I/O 就说明它已经醒了，
+    拿来给电源状态缓存做失效判据 —— 这样「盘到底醒没醒」不必每次都去问盘。
+    """
+    try:
+        with open("/sys/block/%s/stat" % dev) as f:
+            p = f.read().split()
+        return int(p[0]) + int(p[4])
+    except Exception:
+        return None
+
+
+def disk_idle_s():
+    """fnOS 的硬盘休眠阈值，单位秒；0 = 从不休眠。
+
+    fnOS 把「空闲多少分钟让盘停转」写在 /usr/trim/etc/disk_idle（本机 = 30）。
+    直接读它，而不是去问盘：盘就是按这个时间表被系统设置停转的，读表即知。
+    """
+    try:
+        with open(DISK_IDLE_CONF) as f:
+            for line in f:
+                t = line.strip().split()
+                if t and t[0].isdigit():
+                    return int(t[0]) * 60
+    except Exception:
+        pass
+    return 30 * 60
+
+
+def disk_power(dev):
+    """盘的电源状态：active / standby / unknown —— **一个 ATA 命令都不发**。
+
+    [no-ask] 这里原来靠 ATA CHECK POWER MODE（hdparm -C）判休眠。实测这台机器上
+    的 Seagate（ST12000VN0008）收到这条命令会立刻从 standby 起转：既发出一声
+    「嗒」，又把空闲计时清零 —— 每拍问一次 = 每 4 秒吵一次、盘永远睡不住。
+    fnOS 自己的资源监控之所以干净，是因为它平时根本不问盘（我们监控 180 秒，
+    smartctl / hdparm 一次都没出现），只在界面打开时才查。
+
+    所以改成被动推断，两条判据都来自内核现成的计数，不碰盘：
+      · /sys/block/<dev>/stat 的累计 I/O 计数一变 → 盘一定醒着（active）；
+      · 连续无 I/O 超过 fnOS 的休眠阈值（提前 30 s）→ 判 standby（它按这张时间表停转）。
+    只在守护启动后**每个盘问一次**做初始校准（那一次可能出声，之后就再不问了）；
+    盘若设成「从不休眠」，阈值 0 会让我们一直报 active，不会误闪心跳。
     """
     if not dev:
         return "unknown"
-    try:
-        r = subprocess.run(["hdparm", "-C", "/dev/" + dev],
-                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                           timeout=3, universal_newlines=True)
-        t = (r.stdout or "").lower()
-    except Exception:
+    cur = io_sig(dev)
+    if cur is None:
         return "unknown"
-    if "sleeping" in t:
-        return "sleeping"
-    if "standby" in t:
-        return "standby"
-    if "active" in t or "idle" in t:
-        return "active"
-    return "unknown"
+    now = time.time()
+    st = _io_state.get(dev)
+    if st is None or cur != st[0]:
+        _io_state[dev] = [cur, now]      # 有新 I/O：盘在动，时钟归零
+        state = "active"
+    else:
+        idle = disk_idle_s()
+        if idle <= 0:
+            state = "active"                     # 系统设了「从不休眠」，盘一直在转
+        else:
+            state = "standby" if (now - st[1]) >= max(0, idle - ASLEEP_EARLY) else "active"
+    if not _pwr_known.get(dev):
+        # 启动后第一次：此时盘可能本来就睡着了，被动推断没有历史可依，问一次校准
+        _pwr_known[dev] = True
+        try:
+            r = subprocess.run(["hdparm", "-C", "/dev/" + dev],
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                               timeout=3, universal_newlines=True)
+            t = (r.stdout or "").lower()
+            if "sleeping" in t or "standby" in t:
+                state = "standby"
+            elif "active" in t or "idle" in t:
+                state = "active"
+        except Exception:
+            pass
+    return state
 
 
 def fan_hwmon():
@@ -340,8 +450,51 @@ def disk_kind(dev):
 HDD_AWAKE = []      # 本拍真正读到温度的盘
 HDD_ASLEEP = []     # 本拍因休眠被跳过的盘（用于快照里如实报 standby）
 
+# [hdd-cache] 最近一次真实取样的结果与时刻（见 hdd_temps 的 TTL 说明）
+_hdd_cache_at = 0.0
+_hdd_cache_t = None     # [(设备名, ℃)]；None = 还没采过
 
-def hdd_temps():
+
+def pwr_hint():
+    """界面核对出来的每盘真实电源状态（90 秒内有效），读不到 / 过期就返回空。
+
+    来源是服务端 `smartctl -a --json -n standby`（与 fnOS 资源管理同一条命令），
+    只有有人在看界面时才会被刷新；没人看 → 过期 → 我们退回账本，零打扰。
+    """
+    d = read_kv(PWR_HINT)
+    try:
+        ts = float(d.pop("ts", 0) or 0)
+    except (TypeError, ValueError):
+        return {}
+    if time.time() - ts > PWR_HINT_TTL:
+        return {}
+    return {k: v for k, v in d.items() if k.startswith("sd")}
+
+
+def io_recent(dev, within=12):
+    """最近 within 秒内这个盘有没有真实 I/O（账本里的最后变化时刻）。"""
+    st = _io_state.get(dev)
+    return bool(st) and (time.time() - st[1]) <= within
+
+
+def pwr_effective(dev, hint=None):
+    """这盘现在算不算睡着：账本 + 界面真值，取最保守的那条。
+
+    优先级（从高到低）：
+      1) 最近 12 秒有真实 I/O → 一定醒着（内核计数不会骗人，真值可能是 30 秒前的）；
+      2) 90 秒内的界面真值（smartctl -n standby）→ 信它，比账本准；
+      3) 账本推断（disk_power：满阈值判睡）。
+    这样：有人看界面时灯立刻跟真值走；没人看时退回账本，绝不为此多发一条 ATA 命令。
+    """
+    if io_recent(dev):
+        return "active"
+    h = (hint if hint is not None else pwr_hint()).get(dev, "")
+    if h in ("standby", "sleeping", "active", "idle"):
+        return "standby" if h in ("standby", "sleeping") else "active"
+    return disk_power(dev)
+
+
+def hdd_temps(conf=None):
     """drivetemp / nvme / sata hwmon 暴露的硬盘温度，返回 [(设备名, ℃)]。
 
     不调 smartctl：那会唤醒休眠盘。没有 drivetemp 就是空列表，界面显示 —。
@@ -352,11 +505,25 @@ def hdd_temps():
     空闲计时，于是永远睡不过 4 秒。故先判电源状态，standby / sleeping 直接跳过。
     判定用 hdparm -C（见 disk_power）：只查状态、不读扇区、不转盘、不重置倒计时。
     盘被真实 I/O 唤醒后下一拍自动恢复读温度，不需要额外重置。
+    [hdd-cache] 结果按 HDD_SAMPLE_S（默认 15 s）缓存，主循环 4 s 一拍但只在这一拍
+    真正去 hdparm + 读 temp1_input：盘温在这台机器上 15 s 才变一次，窗口内重复采
+    得到的是同一个数，纯属多 fork 一次 hdparm。缓存只跳过"整段取样"，不改变
+    "先查电源状态再读温度"的顺序，所以休眠盘照样不会被读、不会醒；代价只是盘的
+    睡/醒状态最多晚 TTL 才反映到快照与曲线上。
     """
-    global HDD_AWAKE, HDD_ASLEEP
+    global HDD_AWAKE, HDD_ASLEEP, _hdd_cache_at, _hdd_cache_t
+    ttl = HDD_SAMPLE_S
+    if conf:
+        try:
+            ttl = float(conf.get("HDD_SAMPLE_S", HDD_SAMPLE_S))
+        except (TypeError, ValueError):
+            ttl = HDD_SAMPLE_S
+    if ttl > 0 and _hdd_cache_t is not None and (time.time() - _hdd_cache_at) < ttl:
+        return list(_hdd_cache_t)
     out = []
     awake = []
     asleep = []
+    hint = pwr_hint()          # 有人看界面时才有值；过期即空，退回账本
     for hw in glob.glob(HWMON_GLOB):
         if read(os.path.join(hw, "name"), "") not in ("drivetemp", "nvme", "sata"):
             continue
@@ -375,7 +542,9 @@ def hdd_temps():
         if disk_kind(dev) == "ssd":
             continue
         # [no-wake] 休眠盘绝不读 temp1_input；盘睡着时本来也不热，风扇按 CPU 跑。
-        if dev.startswith("sd") and disk_power(dev) in ("standby", "sleeping"):
+        # 判定顺序见 pwr_effective：近 12 s 有 I/O → 醒着；否则 90 s 内的界面真值优先；
+        # 都没有才用账本（满阈值判睡）。
+        if dev.startswith("sd") and pwr_effective(dev, hint) in ("standby", "sleeping"):
             asleep.append(dev)
             continue
         raw = read_int(os.path.join(hw, "temp1_input"))
@@ -386,6 +555,8 @@ def hdd_temps():
         awake.append(dev)
     HDD_AWAKE = awake
     HDD_ASLEEP = asleep
+    _hdd_cache_at = time.time()
+    _hdd_cache_t = list(out)
     return out
 
 
@@ -502,6 +673,9 @@ class Fan(object):
         self.take_fail_logged = False  # 「接管失败」只记一次，别每拍刷日志
         self.last_state = ""
         self.native_ok = None # 1=已交回内核 thermal；0=交不回去；None=不在系统默认
+        self.duty = None      # 连续占空比（%）；None = 未初始化，按实际回读起步
+        self.duty_t = 0.0     # 上一次积分的时刻（time.time()），算真实 dt 用
+        self.off_n = 0        # 目标为 0 时在门槛上守的拍数（起转边界的时间确认）
 
     def _resolve(self):
         if self.cool and self.tz and self.levels:
@@ -534,6 +708,77 @@ class Fan(object):
         if not self.levels or level >= len(self.levels):
             return 0
         return int(round(self.levels[level] * 100.0 / 255.0))
+
+    def _rate_cfg(self, conf, key, default, legacy):
+        """速率（%/s）：认新键；只有旧「每档秒数」键时按 20 % 名义档宽换算；都没有用常量。"""
+        def num(v, d):
+            try:
+                x = float(v)
+            except (TypeError, ValueError):
+                x = float(d)
+            return max(0.02, min(100.0, x))
+        if key in conf:
+            return num(conf.get(key), default)
+        if legacy and legacy in conf:
+            return num(20.0 / max(1.0, num(conf.get(legacy), 20.0)), default)
+        return float(default)
+
+    def _step(self, target_duty, conf):
+        """恒定速率限速器：升档、降档各用一个固定 %/s，输出是真的连续值。
+
+        锚点只决定目标值的形状，风扇只看到 change rate —— 因此跨过锚点时
+        没有"档"、没有停留、没有换挡突变；中途目标变了，就在当前 duty 上
+        按新方向继续走，不回摆、不重排。
+        升档 FAN_RISE_RATE（%/s，默认 1.30）；降档 FAN_FALL_RATE（%/s，默认 0.45）。
+        目标为最高档：立即 100%。目标为 0：先降到起转门槛 30%，再连守
+        FAN_OFF_TICKS 拍才真降到 0（这一段保留时间确认，替代原来的温度回差）。
+        """
+        rise = self._rate_cfg(conf, "FAN_RISE_RATE", FAN_RISE_RATE, "FAN_UP_STEP_S")
+        fall = self._rate_cfg(conf, "FAN_FALL_RATE", FAN_FALL_RATE, "FAN_DOWN_STEP_S")
+        try:
+            off_ticks = int(float(conf.get("FAN_OFF_TICKS", FAN_OFF_TICKS)))
+        except (TypeError, ValueError):
+            off_ticks = FAN_OFF_TICKS
+        off_ticks = max(1, min(60, off_ticks))
+        target = max(0.0, min(100.0, float(target_duty)))
+        now = time.time()
+
+        if self.duty is None:                     # 首次：按实际输出起步，别凭空从 0 开始爬
+            p = read_int(os.path.join(self.hw, "pwm1"), None) if self.hw else None
+            if p is not None:
+                self.duty = p * 100.0 / 255.0
+            else:
+                cur = read_int(os.path.join(self.cool, "cur_state"), None) if self.cool else None
+                self.duty = float(self._level_duty(cur)) if cur is not None else 0.0
+            self.duty_t = now
+        dt = now - self.duty_t
+        self.duty_t = now
+        if not 0.0 < dt <= 10.0 * TICK:            # 首拍 / 时钟跳变：按一拍算
+            dt = float(TICK)
+
+        if target >= 100.0:                        # 最高档：立即满转
+            self.duty, self.off_n = 100.0, 0
+        elif target <= 0.0:                        # 停转：先到门槛，再守几拍
+            if self.duty <= 0.0:
+                self.duty, self.off_n = 0.0, 0
+            elif self.duty > MIN_FAN_DUTY:
+                self.duty = max(float(MIN_FAN_DUTY), self.duty - fall * dt)
+                self.off_n = 0
+            else:
+                self.duty = float(MIN_FAN_DUTY)
+                self.off_n += 1
+                if self.off_n >= off_ticks:
+                    self.duty, self.off_n = 0.0, 0
+        elif target > self.duty:                   # 升档：恒定速率
+            self.off_n = 0
+            if self.duty <= 0.0:
+                self.duty = min(target, float(MIN_FAN_DUTY))    # 停转起步直接给到门槛
+            else:
+                self.duty = min(target, self.duty + rise * dt)
+        else:                                      # 降档：恒定速率
+            self.off_n = 0
+            self.duty = max(target, self.duty - fall * dt)
+        return self.duty
 
     def _take(self):
         """接管：关 governor（指南「方法 B」的前置动作，不关就会和内核互抢档位）。
@@ -625,11 +870,18 @@ class Fan(object):
 
     def _leave_native(self):
         """MODE 不再是 native：清标记，下一拍 _take() 重新关 governor 接管。"""
+        if self.native_ok is None:      # 本来就在自己调速，别每拍重置斜坡
+            return
         if self.native_ok == 1:
             log("风扇收回调速：守护重新接管 cur_state")
         elif self.native_ok == 2:
             log("风扇收回调速：不再交回内嵌引擎，守护重新接管 cur_state（引擎会让位）")
         self.native_ok = None
+        # 交回系统的这段时间里风扇被内核/引擎写过，档位中间量已经作废，
+        # 下一拍按实际 cur_state 重新起步，免得按旧值算出一次假跌落。
+        self.duty = None
+        self.duty_t = 0.0
+        self.off_n = 0
 
     def _resume(self):
         # 老 DTB 的 pwm1 直写路径才用：pwm1_enable 必须保持 1，0 会连稳压器一起关。
@@ -691,44 +943,59 @@ class Fan(object):
         else:
             self._leave_native()
         if override == "off":
-            duty, src = 0, "manual"
+            self.duty = 0.0
+            self.duty_t = time.time()
+            self.off_n = 0
+            duty, src = 0.0, "manual"
         else:
             duty, _, _ = curve_duty(conf, ct, ht)
             src = "curve"
-            real = read_int(os.path.join(self.hw, "pwm1"), None) if self.hw else None
-            # 起转门槛 + 2℃ 下沿滞回（与内核 trip 的 hyst=2000 同口径，只管下不管上）：
-            #   · 起转：曲线 ≥30%（本机 cooling-levels 的档位 1 正好是 76@255 ≈ 30%）；
-            #   · 停转：已经在转的话，要等温度跌破「T1 − 2℃」才停；
-            #     判断方式就是把温度整体 +2℃ 再算一次曲线，仍 ≥30% 说明还在滞回带里；
-            #   · 滞回带内保持 30% —— 低于启动保护（约 25%）的值压不住。
+            # 起转门槛：曲线算出来不到 30% 就按停转处理（这块风扇启动保护约 25%，
+            # 低于门槛的占空比既起不了转，又只是半死不活地耗电）。
             if duty < MIN_FAN_DUTY:
-                hot = curve_duty(conf,
-                                 None if ct is None else ct + FAN_HYST_C,
-                                 None if ht is None else ht + FAN_HYST_C)[0]
-                if real and hot >= MIN_FAN_DUTY:
-                    duty = MIN_FAN_DUTY
-                else:
-                    duty = 0
+                duty = 0
             trip = kernel_trip_c()
             # governor 关掉后内核不会自己救场：到 trip−1℃ 由本守护直接给最高档
             if ct is not None and trip is not None and ct >= trip - 1:
                 duty, src = 100, "thermal"
-        level = None
+            # 恒定速率：升 / 降各一个 %/s 在这里生效，跨锚点不换挡、不停留
+            duty = self._step(duty, conf)
+
+        level = self._level_for(duty) if self.levels else None
         if self.cool:
             if not self._take():
-                # governor 关不掉：这一拍绝不写 cur_state，否则就是和内核 governor 互抢。
-                # 报 error 让界面看见「没接管成功」，而不是静默拉锯。
+                # governor 关不掉：这一拍绝不写 cur_state / pwm1，否则就是和内核 governor
+                # 互抢。报 error 让界面看见「没接管成功」，而不是静默拉锯。
                 cur = read_int(os.path.join(self.cool, "cur_state"), None)
                 return "error", (0 if cur is None else self._level_duty(cur)), "kernel"
-            level = self._level_for(duty)
-            cur = read_int(os.path.join(self.cool, "cur_state"), None)
-            if cur != level:                      # 与回读值比，别的程序改过就纠偏
-                if not write(os.path.join(self.cool, "cur_state"), level):
-                    return "error", self._level_duty(level), "cur_state 写入失败"
-                back = read_int(os.path.join(self.cool, "cur_state"), None)
-                if back is not None and back != level:
-                    log("cur_state 回读不一致：写 %d，回读 %s" % (level, back))
-            duty = self._level_duty(level)
+            if self.hw:
+                # 细调值直写 pwm1（256 级）：档位写面只有 6 个值，做不出「跨档不停留」。
+                self._resume()                    # pwm1_enable 必须保持 1，写 0 会连稳压器一起关
+                # 内核侧档位跟着最近的量化档走：万一 governor 被 OTA/原生服务重新
+                # 打开，内核接手时落在合理档上，而不是停在我们最后写的旧值。
+                cur = read_int(os.path.join(self.cool, "cur_state"), None)
+                if level is not None and cur != level:
+                    write(os.path.join(self.cool, "cur_state"), level)
+                pwm = int(round(max(0.0, min(100.0, duty)) * 255 / 100.0))
+                real = read_int(os.path.join(self.hw, "pwm1"), None)
+                if real != pwm:                   # 与回读值比，别的程序改过就纠偏
+                    if not write(os.path.join(self.hw, "pwm1"), pwm):
+                        return "error", int(round(duty)), "pwm1 写入失败"
+                    back = read_int(os.path.join(self.hw, "pwm1"), None)
+                    if back is not None and back != pwm:
+                        log("pwm1 回读不一致：写 %d，回读 %s" % (pwm, back))
+                duty = int(round(duty))
+            else:
+                # 只有冷却档位、读不到 hwmon：只能按档量化，跨档必然有平台（物理无解）
+                cur = read_int(os.path.join(self.cool, "cur_state"), None)
+                if cur != level:
+                    if not write(os.path.join(self.cool, "cur_state"), level):
+                        return "error", self._level_duty(level), "cur_state 写入失败"
+                    back = read_int(os.path.join(self.cool, "cur_state"), None)
+                    if back is not None and back != level:
+                        log("cur_state 回读不一致：写 %d，回读 %s" % (level, back))
+                duty = self._level_duty(level)
+                self.duty = float(duty)
         else:
             self._resume()                        # 老 DTB：直写 pwm1
             pwm = int(round(max(0, min(100, duty)) * 255 / 100.0))
@@ -743,8 +1010,8 @@ class Fan(object):
         if self.last_state != st:
             log("风扇接管：%s 模式，%d%%（%s）" % (
                 st, duty,
-                "cur_state=%d/pwm=%d" % (level, self.levels[level])
-                if self.cool else "pwm 直写"))
+                "cur_state=%d/pwm1=%d" % (level, int(round(duty * 255 / 100.0)))
+                if (self.cool and level is not None) else "pwm 直写"))
             self.last_state = st
         return st, duty, src
 
@@ -1001,20 +1268,53 @@ class Leds(object):
             out.append("error" if br is None else ("on" if br > 0 else "off"))
         return out
 
+    def _beat(self, names, ms=SATA_BEAT_MS):
+        """休眠盘位灯的「绿心跳」：亮 ms 毫秒再灭，每拍（TICK=4 s）做一次，
+        默认 2 s 亮 / 2 s 灭 —— 一拍正好半亮半灭。
+
+        为什么不交给内核 heartbeat 触发器（代码里早就这么写过）：
+        灯是二值灯，内核心跳的节律固定为「快双跳 + 停顿」，实机观感就是硬盘读写灯，
+        用户要的是缓慢的明灭。这块板子没编 timer / transient 触发器，也没有
+        delay_on/delay_off、duration 可调，唯一能改观感的办法就是用户在进程侧点亮。
+        开销：每拍 2 次 sysfs 写 + 1 次 sleep，睡不占 CPU，比软 PWM 便宜三个数量级。
+        主循环末尾按 TICK 补偿，这 2 s 占用不会把节拍拖慢。
+        """
+        bases = []
+        for n in names:
+            base = os.path.join(LED_DIR, n)
+            if self._cur_trigger(base) != "none":     # 内核 ata 会钉住亮度
+                write(os.path.join(base, "trigger"), "none")
+            if write(os.path.join(base, "brightness"), "1"):
+                bases.append(base)
+        if not bases:
+            return
+        time.sleep(ms / 1000.0)
+        for base in bases:
+            write(os.path.join(base, "brightness"), "0")
+
     def sata(self, override):
         """auto：绿灯交回内核 ata 触发器（活动闪、休眠灭），红灯灭。
         restore（原生）：只在切换进来的第一拍把绿=ataN / 红=灭 写一次，之后本守护
                 一支盘位灯都不写 —— 真的「不干预」，内核与 DTB 是唯一主人。
                 与 auto 的区别就在这里：auto 每拍回读纠偏，restore 放手。
-        orange：橙色常亮只在**盘休眠时**出现 —— 盘 standby/sleeping 时红灯常亮 +
-                绿灯 45% 软件 PWM（橙）；盘醒着时照样交回内核 ata，有读写就闪。
-                这样一眼能看出哪块盘已经睡下，而不改变工作时的观感。
+        heartbeat（默认）：只在**盘休眠时**做单绿心跳 —— 每拍（4 s）把绿灯点亮
+                2 s 再熄灭，一拍里半亮半灭，是缓慢的明灭。内核 heartbeat 触发器
+                的节律是快双跳，看着跟硬盘读写灯一样，所以不用它；本机灯是二值灯，
+                也没有 timer / transient 可调，进程侧点亮是唯一能改观感的做法。
+                开销只有每拍两次 sysfs 写和一次 sleep（睡不占 CPU），不占内存。
+                红色一律灭，不再靠混色显橙。盘醒着时照旧交回内核 ata 读写闪。
+                绿灯写不动（别的机型 / 别的 DTB）时回落 orange，保证「睡下的盘一眼可见」。
+        orange：休眠黄常亮只在**盘休眠时**出现 —— 盘 standby/sleeping 时红、绿两支灯
+                **同时**点亮，两支独立二值灯同亮呈草黄；盘醒着时照样交回内核 ata，
+                有读写就闪。常量亮度：进入/退出休眠各写两次 sysfs，此后一个字节都不写，
+                不做软件 PWM、不做用户态翻转，单核开销为零。
+                档位值沿用历史名 orange（老配置、老前端都这么写），观感是黄。
         off：全灭。
         breathe 是旧档位名，等价 auto（老配置里可能还留着），照样受理。
 
         返回每一槽的逻辑状态，供页面右上角的预览灯按真实状态上色：
         on=绿灯亮 / off=绿灯灭 / empty=空槽 / error=故障 /
-        orange=休眠橙常亮 / off(强制)=全灭。
+        beat=休眠绿心跳 / orange=休眠黄常亮（历史档位名，观感为黄）/ off(强制)=全灭。
         auto 与 restore 两档返回的是**实测亮度**（只读），界面与系统实际显示一致。
         """
         if override == "breathe":
@@ -1036,6 +1336,7 @@ class Leds(object):
         self._sata_restored = False
         self._sata_states = []
         greens = []
+        beat_greens = []
         states = []
         for slot, green, red in sata_leds():
             dev = slot_device(slot)
@@ -1050,12 +1351,27 @@ class Leds(object):
                 states.append("none")
                 continue
             pwr = disk_power(dev)
-            if override == "orange" and pwr in ("standby", "sleeping"):
-                if green:
-                    base = os.path.join(LED_DIR, green)
-                    if self._cur_trigger(base) != "none":   # 内核 ata 会钉住亮度
-                        write(os.path.join(base, "trigger"), "none")
-                    greens.append(green)
+            if override == "heartbeat" and pwr in ("standby", "sleeping"):
+                # 单绿心跳：这里只把灯停在「灭」，真正的亮由本拍末尾的 _beat() 统一做一次
+                #（一次 sleep 管所有睡下的盘，别一槽睡一个 300 ms）
+                if green and self._apply(green, False):
+                    self._apply(red, False)          # 红一律灭，不再混色
+                    beat_greens.append(green)
+                    states.append("beat")
+                    continue
+                # 绿灯写不动（别的机型 / 别的 DTB）：只亮红灯，保住「睡下可见」
+                self._apply(red, True)
+                states.append("orange")
+                continue
+            if override in ("orange", "yellow") and pwr in ("standby", "sleeping"):
+                # 休眠黄常亮：红、绿两支灯同时点亮，两支独立二值灯同亮即呈草黄。
+                # 常量亮度 —— 不做软件 PWM、不做用户态翻转，只在进出休眠各写两次 sysfs。
+                # 档位值仍是历史名 orange（老配置、老前端都写它），yellow 一并受理。
+                if green and self._apply(green, True):
+                    self._apply(red, True)
+                    states.append("yellow")
+                    continue
+                # 绿灯写不动（别的机型 / 别的 DTB）：只亮红灯，仍能一眼看出盘睡下了
                 self._apply(red, True)
                 states.append("orange")
                 continue
@@ -1063,6 +1379,8 @@ class Leds(object):
             self._sata_native(slot, green, red)
             states.append("dark" if pwr in ("standby", "sleeping") else "work")
         self._pwm_set(greens)
+        if beat_greens:
+            self._beat(beat_greens)
         if override == "auto":
             # auto 也是交内核 ata：同样只读实测亮度，界面才和真实灯一致
             return self._read_slot_states()
@@ -1169,8 +1487,11 @@ def ensure_native_conf():
          "# 风扇策略（新装默认 native = 交回系统；曲线锚点由界面/卡片写入）\n"
          "MODE=native\nPOLICY=native\nTEMP_PROFILE=native\nFAN_UI_MODE=native\n"),
         (LED_CONF,
-         "# 灯光覆盖（新装默认 restore = 交还 DTB 原生；用户改过才会变）\n"
-         "POWER_LED=restore\nSATA_LED=restore\n"),
+         "# 灯光覆盖（新装默认 heartbeat = 休眠盘单绿心跳：亮 2 s、灭 2 s 缓慢明灭，\n"
+         "#  只多两次 sysfs 写不占 CPU；yellow 要红绿同亮常亮、进出休眠各两次写，零开销；\n"
+         "#  橙色 orange 要用户态软 PWM，约 3.8% 单核；\n"
+         "#  restore = 写一次就交还原生）\n"
+         "POWER_LED=restore\nSATA_LED=heartbeat\n"),
     ):
         if os.path.exists(path):
             continue
@@ -1198,6 +1519,9 @@ def main():
     # 一声变两声，所以这里一条都不发。
     try:
         os.makedirs(os.path.dirname(STATUS), exist_ok=True)
+        # 升级过渡：上一版把快照写在 eMMC 上，这里清掉那份残留，避免读者误读旧数
+        if os.path.exists(STATUS_LEGACY):
+            os.remove(STATUS_LEGACY)
     except OSError:
         pass
     hdd_pwr_last = ""
@@ -1206,7 +1530,7 @@ def main():
         conf = read_kv(FAN_CONF)
         lc = read_kv(LED_CONF)
         ct = cpu_temp()
-        ht_list = hdd_temps()
+        ht_list = hdd_temps(conf)
         ht = max([t for _, t in ht_list]) if ht_list else None
         fan_mode, duty, src = fan.tick(conf, ct, ht, (conf.get("MODE") or "auto").lower())
         iface = default_iface()
@@ -1217,7 +1541,7 @@ def main():
         led_state = "system_indicator"
         if not (os.path.exists(LED_BOOT_FLAG) or os.path.exists(SHUTDOWN_FLAG)):
             led_state = leds.power(p_mode, up, system_stopping())
-        sata_state = leds.sata((lc.get("SATA_LED") or "auto").lower()) or []
+        sata_state = leds.sata((lc.get("SATA_LED") or "heartbeat").lower()) or []
         disks = " ".join("%s=%d" % (d or "-", round(t)) for d, t in ht_list)
         if ht_list:
             hdd_pwr = "active"
@@ -1243,7 +1567,7 @@ def main():
             "sata_state": " ".join(sata_state),
             "ts": time.strftime("%Y-%m-%dT%H:%M:%S"),
         }
-        write_kv_atomic(STATUS, kv, "# s2hw-daemon 实时快照（每拍整文件重写，不要手改）")
+        write_kv_atomic(STATUS, kv, "# s2hw-daemon 实时快照（tmpfs 内存盘，掉电即丢，守护一拍内重建，不要手改）")
         if hdd_pwr != hdd_pwr_last:
             log("硬盘温度来源=%s（%s）" % ("hwmon" if ht_list else "无", disks or "—"))
             hdd_pwr_last = hdd_pwr

@@ -31,7 +31,7 @@ APP_BEEP_CONF = os.path.join(APP_CONF_DIR, "beep.conf")
 APP_GLOW_CONF = os.path.join(APP_CONF_DIR, "glow-persist.conf")
 LED_OVERRIDE_CONF = os.path.join(APP_CONF_DIR, "led-override.conf")
 FAN_CONF = os.path.join(APP_CONF_DIR, "fan.conf")          # 曲线锚点：卡片与 CLI 的唯一写面
-FAN_STATUS = "/var/lib/s2hwctl/fan-status"                 # 守护进程每拍写的实时快照
+FAN_STATUS = "/run/s2hwctl/fan-status"                        # 守护进程每拍写的实时快照（tmpfs，不占 eMMC）
 APP_SCHED_CONF = "/etc/s2-power-schedule.conf"
 
 VAR_DIR = os.environ.get("S2_VAR_DIR", "/var/apps/s2hwctl/var")
@@ -427,28 +427,114 @@ def disk_kind(dev):
     return "ssd"
 
 
-def disk_power(dev):
+_PWR_CACHE = {}      # dev -> (time, state)
+PWR_TTL = 30         # 秒；面板开着时最多每 30 s 问一次盘，面板关掉后一个命令都不发
+
+
+def hdd_devs():
+    """所有机械盘（queue/rotational=1 的 sd*），按名字排序。"""
+    out = []
+    for p in sorted(glob.glob("/sys/block/sd*")):
+        d = os.path.basename(p)
+        if disk_kind(d) == "hdd":
+            out.append(d)
+    return out
+
+
+def disk_power(dev, force=False):
     """盘的电源状态：active / idle / standby / sleeping / unknown。
 
-    用 ATA CHECK POWER MODE（hdparm -C）—— 只查询，不读扇区、不唤醒盘，
-    也不会把它的 spindown 倒计时重置（与 s2hw-daemon 同口径）。
+    口径与 fnOS 资源管理完全一致：`smartctl -a --json -n standby`。
+    `-n standby` = 只发一次 ATA CHECK POWER MODE，盘在待机就当场退出、
+    不读 SMART 数据、不读扇区 —— 资源管理面板实测就是这样，用户侧既没声音
+    也不会把盘问醒。JSON 里的 power_mode 字段就是权威答案。
+
+    [why-not-hdparm] 旧版用 `hdparm -C` 解析英文文本，脆弱且与 fnOS 口径不同；
+    smartctl 一条命令给出结构化字段，还顺带能拿到型号/温度（本函数只用状态）。
+
+    [ttl] 结果缓存 PWR_TTL 秒：面板 4 s 刷一次，但不会每 4 s 问一次盘；
+    只有在"有人看界面"（read_fan_status 被调用）时才可能触发查询，
+    没人看 → 零查询，盘该睡就睡。
     """
     if not dev:
         return "unknown"
+    now = time.time()
+    c = _PWR_CACHE.get(dev)
+    if c and not force and (now - c[0]) < PWR_TTL:
+        return c[1]
+    st = ""
     try:
-        r = subprocess.run(["hdparm", "-C", "/dev/" + dev],
+        r = subprocess.run(["smartctl", "-a", "--json", "-n", "standby", "/dev/" + dev],
                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                           timeout=3, universal_newlines=True)
-        out = (r.stdout or "").lower()
+                           timeout=5, universal_newlines=True)
+        out = r.stdout or ""
+        j = json.loads(out) if out.strip().startswith("{") else {}
+        pm = str(j.get("power_mode", "")).lower()
+        if "standby" in pm:
+            st = "standby"
+        elif "sleep" in pm:
+            st = "sleeping"
+        elif "active" in pm or "idle" in pm:
+            st = "active"
     except Exception:
-        return "unknown"
-    if "sleeping" in out:
-        return "sleeping"
-    if "standby" in out:
-        return "standby"
-    if "active" in out or "idle" in out:
-        return "active"
-    return "unknown"
+        st = ""
+    if not st:
+        # smartctl 缺失 / 老盘不认 -n：退回 hdparm 文本解析
+        try:
+            r = subprocess.run(["hdparm", "-C", "/dev/" + dev],
+                               stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                               timeout=3, universal_newlines=True)
+            out = (r.stdout or "").lower()
+            if "sleeping" in out:
+                st = "sleeping"
+            elif "standby" in out:
+                st = "standby"
+            elif "active" in out or "idle" in out:
+                st = "active"
+        except Exception:
+            st = ""
+    st = st or "unknown"
+    _PWR_CACHE[dev] = (now, st)
+    return st
+
+
+def disk_power_all(force=False):
+    """[(dev, state)]：所有机械盘的电源状态（与 fnOS 资源管理同口径）。"""
+    return [(d, disk_power(d, force)) for d in hdd_devs()]
+
+
+PWR_HINT = "/run/s2hwctl/hdd-pwr"
+_pwr_hint_last = ""      # 上次写进去的逐盘内容（不含 ts）
+_pwr_hint_at = 0.0       # 上次写的时刻
+
+
+def write_pwr_hint(pwr):
+    """把「每盘真实电源状态」写进 tmpfs，供 s2hw-daemon 用来点亮休眠指示。
+
+    [why] 守护平时靠内核 I/O 账本推断，必然慢于真实停转时刻；界面给人看的那一刻
+    必须是真值（smartctl -n standby），灯却由守护写。这份提示文件就是两者之间的桥：
+    90 秒内有效、只写 tmpfs（不碰 eMMC、不碰盘），过期后守护自动退回账本。
+    [rewrite] 逐盘内容变了立刻重写；没变也最多每 30 秒补一次 ts，让"有人在看"这件事
+    持续有效，同时不做无意义的每拍写文件。
+    """
+    global _pwr_hint_last, _pwr_hint_at
+    if not pwr:
+        return
+    head = "".join("%s=%s\n" % (k, v) for k, v in sorted(pwr.items()))
+    now = time.time()
+    if head == _pwr_hint_last and (now - _pwr_hint_at) < 30:
+        return
+    body = "ts=%d\n" % int(now) + head
+    try:
+        os.makedirs(os.path.dirname(PWR_HINT), exist_ok=True)
+        tmp = PWR_HINT + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            f.write("# 每盘真实电源状态（界面按需核对，90 s 过期；守护只读）\n" + body)
+        os.replace(tmp, PWR_HINT)
+        _pwr_hint_last = head
+        _pwr_hint_at = now
+    except OSError:
+        pass
 
 
 def hdd_temps():
@@ -560,6 +646,29 @@ def read_fan_status():
     # 否则每打开一次面板就等于对所有盘补发一轮 SMART READ，把休眠盘吵醒。
     ht = [] if d.get("ts") else hdd_temps()
     disk_txt = " ".join("%s=%d" % (dev or "-", int(math.floor(t + 0.5))) for dev, t in ht)
+    # [live-pwr] 硬盘电源状态取真值：与 fnOS 资源管理同一条 `smartctl -n standby`，
+    # 带 PWR_TTL 缓存（面板开着最多每 30 s 问一次，关掉面板零查询）。
+    # 守护的账本是"连续无 I/O 满阈值才判睡"，必然慢于真实停转时刻；界面给人看的
+    # 那一刻必须是真值，所以这里按需核对一次，而不是等账本到期。
+    pwr = {}
+    try:
+        for dev, st in disk_power_all():
+            pwr[dev] = st
+    except Exception:
+        pwr = {}
+    pwr_txt = " ".join("%s=%s" % (k, v) for k, v in sorted(pwr.items()))
+    if pwr:
+        # 顺手把真值交给守护点灯（tmpfs、90 s 有效；没人看界面就自然过期）
+        write_pwr_hint(pwr)
+    hdd_pwr = d.get("hdd_pwr", "unknown")
+    if pwr:
+        vals = list(pwr.values())
+        if all(v in ("standby", "sleeping") for v in vals):
+            hdd_pwr = "standby"
+        elif any(v in ("active", "idle") for v in vals):
+            hdd_pwr = "active"
+        elif any(v == "unknown" for v in vals):
+            hdd_pwr = "unknown"
     return {
         "cpu_temp": _temp_int(d.get("cpu_temp", "" if ct is None else ct)),
         "hdd_max_temp": _temp_int(d.get("hdd_max_temp", "" if not ht else max(t for _, t in ht))),
@@ -567,7 +676,8 @@ def read_fan_status():
         "fan_mode": d.get("mode", ""),
         "fan_source": d.get("hdd_source", "hwmon" if ht else "none"),
         "duty_source": d.get("source", "default"),
-        "hdd_pwr": d.get("hdd_pwr", "unknown"),
+        "hdd_pwr": hdd_pwr,
+        "disk_pwr": pwr_txt,
         "disks": d.get("disks", disk_txt),
         "sata_state": d.get("sata_state", ""),
         "power_led": d.get("power_led", ""),
@@ -701,6 +811,7 @@ def collect_sensor():
         "fan_source": fs["fan_source"],
         "duty_source": fs["duty_source"],
         "hdd_pwr": fs["hdd_pwr"],
+        "disk_pwr": fs["disk_pwr"],
         "disks": fs["disks"],
         "sata_state": fs["sata_state"],
         "power_led": fs["power_led"],
@@ -709,12 +820,12 @@ def collect_sensor():
         "uptime": (open("/proc/uptime").read().split()[0] if os.path.exists("/proc/uptime") else ""),
         "led_override": {
             "power": read_kv(LED_OVERRIDE_CONF).get("POWER_LED", "auto"),
-            "sata": read_kv(LED_OVERRIDE_CONF).get("SATA_LED", "auto"),
+            "sata": read_kv(LED_OVERRIDE_CONF).get("SATA_LED", "heartbeat"),
         },
         "leds": list_leds(),
         "conf": {"led_override": {
             "power": read_kv(LED_OVERRIDE_CONF).get("POWER_LED", "auto"),
-            "sata": read_kv(LED_OVERRIDE_CONF).get("SATA_LED", "auto"),
+            "sata": read_kv(LED_OVERRIDE_CONF).get("SATA_LED", "heartbeat"),
         }},
     }
 
@@ -735,6 +846,7 @@ def collect_status():
         "fan_source": fs["fan_source"],
         "duty_source": fs["duty_source"],
         "hdd_pwr": fs["hdd_pwr"],
+        "disk_pwr": fs["disk_pwr"],
         "disks": fs["disks"],
         "sata_state": fs["sata_state"],
         "power_led": fs["power_led"],
@@ -744,7 +856,7 @@ def collect_status():
             "fan": read_fan_conf(),
             "led_override": {
                 "power": read_kv(LED_OVERRIDE_CONF).get("POWER_LED", "auto"),
-                "sata": read_kv(LED_OVERRIDE_CONF).get("SATA_LED", "auto"),
+                "sata": read_kv(LED_OVERRIDE_CONF).get("SATA_LED", "heartbeat"),
             },
             "power_schedule": {
                 "enabled": read_kv(APP_SCHED_CONF).get("ENABLED", "0"),
@@ -1365,9 +1477,12 @@ def op_set_power_led(params):
 
 
 def op_set_led_override(params):
-    """手动覆盖：power=auto|off|restore；sata=auto|orange|off|restore。
-    off=强制全灭，orange=盘休眠时橙色常亮（醒着照旧绿闪），优先级最高（固件守护每节拍重读本配置）
-    restore=还原系统原生（守护写回出厂态后不再干预；这是新装的默认值）。
+    """手动覆盖：power=auto|off|restore；sata=heartbeat|orange|off|restore。
+    off=强制全灭；heartbeat=盘休眠时单绿心跳（默认，亮 2 s、灭 2 s 缓慢明灭，
+    只多两次写节点，不占 CPU / 内存）；
+    orange=盘休眠时红绿两支灯同亮呈草黄（常量亮度，进出休眠各写两次节点，零开销）；
+    restore=还原系统原生（守护写回出厂态后不再干预）。
+    优先级最高（固件守护每节拍重读本配置）。
     开机闪 / 关机闪是系统级指示，由永久层负责，不在这个卡片里。"""
     updates = {}
     power = params.get("power")
@@ -1375,16 +1490,15 @@ def op_set_led_override(params):
     if power in ("auto", "off", "restore"):
         updates["POWER_LED"] = power
     if sata in ("auto", "breathe"):
-        # auto / breathe 与 restore 是同一个行为（绿交回 ata 读写闪、红灭），
-        # 界面只留「系统原生（原色）」一项，所以统一存 restore：
-        # 不再每拍纠偏，写一次就放手。老前端 / 老配置里的 auto 也落到这一档。
-        updates["SATA_LED"] = "restore"
-    elif sata in ("off", "orange", "restore"):
+        # auto / breathe 是历史档位名，语义等于「盘休眠时给提示」。新默认是 heartbeat，
+        # 老前端 / 老配置送上来的一律落到 heartbeat（不再是「什么都不做」的 restore）。
+        updates["SATA_LED"] = "heartbeat"
+    elif sata in ("off", "orange", "restore", "heartbeat"):
         updates["SATA_LED"] = sata
     if not updates:
-        return False, "参数应为 power=auto|off|restore，sata=auto|orange|off|restore"
+        return False, "参数应为 power=auto|off|restore，sata=heartbeat|orange|off|restore"
     write_kv(LED_OVERRIDE_CONF, updates,
-             header="# S2硬件控制台 灯光手动覆盖（off=全灭优先级最高，orange=盘休眠时橙色常亮，auto=自动，restore=还原原生）")
+             header="# S2硬件控制台 灯光手动覆盖（off=全灭；heartbeat=休眠绿心跳(默认,几乎零开销)；orange=休眠黄常亮(红绿同亮,零开销)；auto=自动；restore=还原原生）")
     msg = []
     if "POWER_LED" in updates:
         v = updates["POWER_LED"]
@@ -1398,8 +1512,10 @@ def op_set_led_override(params):
         v = updates["SATA_LED"]
         if v == "off":
             state_txt = "强制全灭"
+        elif v == "heartbeat":
+            state_txt = "休眠绿心跳（盘休眠时绿灯亮 2 秒、灭 2 秒缓缓明灭；醒着照旧绿闪；几乎不占系统资源）"
         elif v == "orange":
-            state_txt = "橙色常亮（盘休眠时：红灯常亮 + 绿灯半亮；醒着照旧绿闪）"
+            state_txt = "休眠黄常亮（盘休眠时红绿两支灯同亮呈草黄，常量亮度、零开销；醒着照旧绿闪）"
         elif v == "restore":
             state_txt = "系统原生（绿=ata 读写闪、红=灭；守护写一次后彻底放手）"
         else:
@@ -1561,6 +1677,9 @@ def op_logs(params):
 #   温控 交回内核 thermal（thermal_zone/mode=enabled）或 fnOS 原生风扇服务；
 #   蜂鸣器不响；定时开关机不设。
 NATIVE_LED = {"POWER_LED": "restore", "SATA_LED": "restore"}
+# 新装默认：电源灯交还原生，盘位灯走「休眠绿心跳」（亮 2 s、灭 2 s，几乎零开销）。
+# 与 NATIVE_LED 分开两支：NATIVE_LED 仍用于「全部恢复系统」= 真的什么都不干预。
+DEFAULT_LED = {"POWER_LED": "restore", "SATA_LED": "heartbeat"}
 NATIVE_FAN = {"MODE": "native", "POLICY": "native", "TEMP_PROFILE": "native",
               "FAN_UI_MODE": "native"}
 NATIVE_BEEP = {"BEEP_PROMPT": 0, "beep_ms": 280}
@@ -1578,8 +1697,8 @@ def ensure_native_defaults():
     """
     created = []
     if not os.path.exists(LED_OVERRIDE_CONF):
-        write_kv(LED_OVERRIDE_CONF, NATIVE_LED,
-                 header="# 灯光覆盖（新装默认 restore = 交还 DTB 原生；用户改过才会变）")
+        write_kv(LED_OVERRIDE_CONF, DEFAULT_LED,
+                 header="# 灯光覆盖（新装默认：电源灯 restore 交还原生；盘位灯 heartbeat = 休眠绿心跳，亮 2 s 灭 2 s 缓慢明灭，几乎不占系统资源）")
         created.append(LED_OVERRIDE_CONF)
     if not os.path.exists(FAN_CONF):
         write_kv(FAN_CONF, NATIVE_FAN,
@@ -1591,14 +1710,13 @@ def ensure_native_defaults():
     if not os.path.exists(APP_SCHED_CONF):
         write_kv(APP_SCHED_CONF, NATIVE_SCHED, header="# 定时开关机（新装默认 关）")
         created.append(APP_SCHED_CONF)
-    # 等价归一：老配置里 SATA_LED=auto / breathe 与 restore 是同一个行为
-    # （绿=ata 读写闪、红灭），统一成 restore —— 只有 restore 才会「写一次就放手」，
-    # auto 是每拍纠偏，会和内核抢同一支灯。只动这一个等价键，其它键一个字节不改。
+    # 等价归一：老配置里 SATA_LED=auto / breathe 是历史默认值，语义是「盘休眠时给个提示」，
+    # 统一落到新默认 heartbeat（休眠绿心跳）。只动这一个等价键，其它键一个字节不改。
     try:
         led = read_kv(LED_OVERRIDE_CONF)
         if _s(led.get("SATA_LED")) in ("auto", "breathe"):
-            write_kv(LED_OVERRIDE_CONF, {"SATA_LED": "restore"})
-            created.append("SATA_LED:auto→restore")
+            write_kv(LED_OVERRIDE_CONF, {"SATA_LED": "heartbeat"})
+            created.append("SATA_LED:auto→heartbeat")
     except OSError:
         pass
     try:
@@ -1622,8 +1740,9 @@ def native_flags():
     sched = read_kv(APP_SCHED_CONF)
     return {
         "power_led": _s(led.get("POWER_LED") or "restore") == "restore",
-        # 盘位灯：restore 与旧值 auto / breathe 是同一行为（绿交回 ata、红灭），都算原生
-        "sata_led": _s(led.get("SATA_LED") or "restore") in ("restore", "auto", "breathe"),
+        # 盘位灯：heartbeat（新默认，休眠绿心跳）与 restore / 旧值 auto / breathe 都算「没额外折腾」
+        "sata_led": _s(led.get("SATA_LED") or "heartbeat") in (
+            "heartbeat", "restore", "auto", "breathe"),
         "fan": _s(fan.get("MODE") or "native") == "native",
         "beep": _s(beepc.get("BEEP_PROMPT", 0)) in ("0", "false", "off", ""),
         "power_schedule": _s(sched.get("ENABLED", "0")) in ("0", ""),
@@ -1736,24 +1855,25 @@ def op_handback(params):
 
 
 def op_recommend(params):
-    """一键推荐：安静曲线 + 电源灯随网络 + 盘位灯「休眠时亮橙色」+ 提示音关。
+    """一键推荐：安静曲线 + 电源灯随网络 + 盘位灯「休眠绿心跳」+ 提示音关。
 
-    盘位选橙色而不是原生：本机没有 led-set，原生 ataN 只在读写时才闪、空闲全黑，
-    多盘机器分不清哪块在睡；橙色让睡下的盘一眼可见，醒着的照旧绿闪。
+    盘位选心跳：本机没有 led-set，原生 ataN 只在读写时才闪、空闲全黑，多盘机器分不清
+    哪块在睡；绿心跳让睡下的盘一眼可见。与老推荐的「橙色」同为视觉提示，但心跳是守护
+    在巡检拍里亮 2 s、灭 2 s 的缓慢明灭（不占内存、CPU 开销可忽略），故选它作推荐值。
     推荐值 = 本机实测能用的组合，不覆盖定时开关机（那是用户自己的时间表）。
     """
     ok, msg = op_set_fan({"tempProfile": "quiet"})
     if not ok:
         return False, "推荐失败：%s" % msg
-    write_kv(LED_OVERRIDE_CONF, {"POWER_LED": "auto", "SATA_LED": "orange"},
-             header="# 灯光覆盖（推荐值：电源随网络、盘位休眠橙）")
+    write_kv(LED_OVERRIDE_CONF, {"POWER_LED": "auto", "SATA_LED": "heartbeat"},
+             header="# 灯光覆盖（推荐值：电源随网络、盘位休眠绿心跳）")
     conf = load_app_conf(APP_BEEP_CONF)
     conf["BEEP_PROMPT"] = 0
     conf.setdefault("beep_ms", 280)
     save_app_conf(APP_BEEP_CONF, conf)
     return True, ("已应用推荐：风扇=安静曲线（42/48/52/55 · 60/65/72/80）；"
-                  "电源灯=随网络；硬盘灯=休眠时亮橙色；开关机提示音=关。"
-                  "定时开关机未动。全部回原生的入口是「全部恢复系统」。")
+                  "电源灯=随网络；硬盘灯=休眠时绿灯亮 2 秒、灭 2 秒缓缓明灭，几乎不占系统资源；"
+                  "开关机提示音=关。定时开关机未动。全部回原生的入口是「全部恢复系统」。")
 
 
 def op_restore_all(params):

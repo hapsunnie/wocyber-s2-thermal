@@ -21,7 +21,16 @@ SHARE_DIR="${SHARE_DIR%/}"
 mkdir -p "$ETC_DIR" "$VAR_DIR/scripts" "$VAR_DIR/jobs" "$VAR_DIR/logs"
 
 # ---- settings.conf：端口的唯一权威来源 ----
-PORT="${wizard_port:-${TRIM_SERVICE_PORT:-18899}}"
+# 优先级：安装向导给的 wizard_port → 已有 settings.conf 的 PORT → 系统注入 → 18899。
+# [why] 升级 / 覆盖安装时 fnOS 不会再注入 wizard_port，旧版这里直接退到 18899，
+# 于是「用户自己改过的端口」会被 18899 静默覆盖：装完应用换了个端口，书签和
+# 桌面入口全打不开。口令只有一条：向导没给值就沿用文件里已有的，绝不拿默认值盖。
+PORT="${wizard_port:-}"
+if [ -z "${PORT}" ]; then
+    PORT="$(sed -n 's/^[[:space:]]*PORT[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' \
+        "${ETC_DIR}/settings.conf" 2>/dev/null | tail -1)"
+fi
+[ -n "${PORT}" ] || PORT="${TRIM_SERVICE_PORT:-18899}"
 BOOT_SVC="${wizard_install_boot_service:-true}"
 {
     echo "# S2 硬件控制台 运行时配置（由 install_callback / config_callback 写入）"
@@ -75,9 +84,11 @@ chmod +x "$S"/*.sh 2>/dev/null
 # ---- 硬件守护：s2hw-daemon（灯 / 风扇 / 温度，只走标准 sysfs）----
 mkdir -p /etc/s2hwctl /var/lib/s2hwctl
 if [ -n "$AGENT_SRC" ] && [ -f "$AGENT_SRC/s2hw-daemon.py" ]; then
-    install -m 0755 "$AGENT_SRC/s2hw-daemon.py" /usr/local/bin/s2hw-daemon 2>/dev/null \
-        && echo "==> s2hw-daemon 已安装（/usr/local/bin/s2hw-daemon）" >> "$VAR_DIR/server.log" 2>/dev/null
+    install -m 0755 "$AGENT_SRC/s2hw-daemon.py" /usr/local/bin/s2hw-daemon.py 2>/dev/null \
+        && echo "==> s2hw-daemon 已安装（/usr/local/bin/s2hw-daemon.py）" >> "$VAR_DIR/server.log" 2>/dev/null
     install -m 0644 "$AGENT_SRC/s2hw-daemon.service" /etc/systemd/system/s2hw-daemon.service 2>/dev/null
+    # 旧版落在 /usr/local/bin/s2hw-daemon（无 .py 后缀）：删掉，避免两代二进制并存
+    rm -f /usr/local/bin/s2hw-daemon 2>/dev/null
 else
     echo "!! 未找到 s2hw-daemon（$AGENT_SRC），灯 / 风扇只能由内核默认行为接管" >> "$VAR_DIR/server.log" 2>/dev/null
 fi

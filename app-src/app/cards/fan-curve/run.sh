@@ -2,7 +2,7 @@
 # =============================================================
 # fan-curve 卡片执行端（曲线锚点的唯一写面）
 #
-#   status   读 /etc/s2hwctl/fan.conf + /var/lib/s2hwctl/fan-status，回显预置与实测
+#   status   读 /etc/s2hwctl/fan.conf + /run/s2hwctl/fan-status（tmpfs），回显预置与实测
 #   apply    写 /etc/s2hwctl/fan.conf（白名单键），由 s2hw-daemon 下一拍生效
 #
 # 四个方案（MODE 决定守护怎么干）：
@@ -31,7 +31,7 @@ PJ="${2-}"
 [ -z "$PJ" ] && PJ='{}'
 
 CONF="${FAN_CONF:-/etc/s2hwctl/fan.conf}"
-STATUS="${FAN_STATUS:-/var/lib/s2hwctl/fan-status}"
+STATUS="${FAN_STATUS:-/run/s2hwctl/fan-status}"   # 守护实时快照在内存盘上
 
 # ---------- 小工具 ----------
 jstr() {   # jstr 键 JSON → 字符串值（去掉引号与转义）

@@ -35,9 +35,9 @@ if [ -d /run/systemd/system ]; then
     : > /run/s2hw-handback 2>/dev/null
     systemctl disable --now s2hw-daemon >/dev/null 2>&1
     # 兜底：单元没跑起来 / 已被屏蔽时，直接调一次性 --handback（幂等）
-    if [ -x /usr/local/bin/s2hw-daemon ] \
+    if [ -x /usr/local/bin/s2hw-daemon.py ] \
        && ! systemctl is-active --quiet s2hw-daemon 2>/dev/null; then
-        /usr/local/bin/s2hw-daemon --handback >>"$LOG" 2>&1 || true
+        /usr/local/bin/s2hw-daemon.py --handback >>"$LOG" 2>&1 || true
     fi
     rm -f /run/s2hw-handback 2>/dev/null
     systemctl disable --now s2-power-shutdown.timer >/dev/null 2>&1
@@ -59,12 +59,12 @@ if [ -d /run/systemd/system ]; then
         # 本机没有 led-set（fnOS-S2 实际就是这样）：默认交回 ataN 触发器，保持 DTB 原生
         # 语义（读写才闪、空闲灭，实机状态就是 [ata1]）。只有在 led-override.conf 里
         # 明确写了 HANDOVER_SATA=steady 时，才交成常亮（停用瞬间就亮，但不再随读写闪）。
-        if [ -x /usr/local/bin/s2hw-daemon ]; then
+        if [ -x /usr/local/bin/s2hw-daemon.py ]; then
             if grep -q '^HANDOVER_SATA=steady' /etc/s2hwctl/led-override.conf 2>/dev/null; then
-                /usr/local/bin/s2hw-daemon --handback --steady-sata >/dev/null 2>&1 || true
+                /usr/local/bin/s2hw-daemon.py --handback --steady-sata >/dev/null 2>&1 || true
                 say "本机没有 led-set.service，盘位灯按配置交成常亮（HANDOVER_SATA=steady）"
             else
-                /usr/local/bin/s2hw-daemon --handback >/dev/null 2>&1 || true
+                /usr/local/bin/s2hw-daemon.py --handback >/dev/null 2>&1 || true
                 say "本机没有 led-set.service，盘位灯已交回 ataN 触发器（读写才闪、空闲灭）"
             fi
         else
@@ -153,7 +153,11 @@ say "兜底交还完成：风扇 / 电源灯 / 盘位灯 / 蜂鸣器 / 标记 / 
 "${DEST}/power/s2-power-schedule.sh" clear >/dev/null 2>&1 \
     || /usr/local/sbin/s2-power-schedule.sh clear >/dev/null 2>&1 || true
 rm -f /etc/systemd/system/s2hw-daemon.service
+rm -f /usr/local/bin/s2hw-daemon.py
 rm -f /usr/local/bin/s2hw-daemon
+# 实时快照曾写 eMMC（/var/lib/s2hwctl/fan-status）：卸载时一并清掉，
+# 否则重装别的版本前，内嵌引擎可能读到一个永远不更新的陈旧 ts 而误判守护在跑。
+rm -f /var/lib/s2hwctl/fan-status 2>/dev/null
 rm -f /usr/local/bin/s2hwctl-cli
 rm -f /usr/local/sbin/s2-power-schedule.sh
 rm -f /usr/local/sbin/s2-power-wake.sh

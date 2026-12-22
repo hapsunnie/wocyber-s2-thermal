@@ -380,10 +380,31 @@ html[data-theme="light"] .ovw-tip{background:rgba(255,255,255,.95);color:#4a6178
 .bulb.rb{animation:bulbBlink 1s steps(1,end) infinite}
 .bulb.r{background:radial-gradient(circle at 34% 30%,#ffd7dd,var(--err) 62%,#6b0b1c);box-shadow:0 0 14px var(--err)}
 .bulb.o{background:radial-gradient(circle at 34% 30%,#ffeccb,#ffa726 62%,#8a4b00);box-shadow:0 0 14px var(--warn)}
+/* 盘休眠「黄常亮」：红绿两支灯同亮的实际观感是草黄，不要再拿橙色充数 */
+.bulb.y{background:radial-gradient(circle at 34% 30%,#f4ffcf,#bcd93a 62%,#5c7300);box-shadow:0 0 14px rgba(188,217,58,.85)}
 .bulb.grey{background:radial-gradient(circle at 34% 30%,#3a4351,#151b25 70%)}
 /* 空槽 / 灯灭：比 grey 更暗，接近「没装盘」的观感 */
 .bulb.black{background:radial-gradient(circle at 34% 30%,#202632,#07090d 72%);box-shadow:none}
 @keyframes bulbBlink{0%,49%{background:radial-gradient(circle at 34% 30%,#ffd7dd,var(--err) 62%,#6b0b1c);box-shadow:0 0 14px var(--err)}50%,100%{background:radial-gradient(circle at 34% 30%,#4a5462,#1a2029 70%);box-shadow:none}}
+/* 盘休眠「绿心跳」：慢速单跳的柔光呼吸（一拍 4 秒，与真灯「亮 2 秒 / 灭 2 秒」同节律），
+   不做快闪——快闪的观感是「正在读写」，这里要的是「睡着了还活着」。
+   只动 opacity 与 transform，都在合成层，不重绘、不占 CPU；灯体仍是同一颗绿。
+   相位由 app.js 用负 animation-delay 锁到同一绝对时钟，多个盘位灯彼此同步。 */
+.bulb.gb{
+  background:radial-gradient(circle at 34% 30%,#dffff2,var(--ok) 62%,#0b6b45);
+  box-shadow:0 0 14px var(--ok),0 0 3px #fff inset;
+  animation:s2Heartbeat 4s ease-in-out infinite;
+  will-change:opacity;
+}
+@keyframes s2Heartbeat{
+  0%{opacity:1;transform:scale(1)}
+  45%{opacity:1;transform:scale(1)}
+  50%{opacity:.32;transform:scale(.92)}
+  95%{opacity:.32;transform:scale(.92)}
+  100%{opacity:1;transform:scale(1)}
+}
+/* 系统开了「减少动态效果」就不闪，只留常亮绿灯 */
+@media (prefers-reduced-motion:reduce){.bulb.gb{animation:none}}
 
 /* ================= 表单控件 ================= */
 label{display:block;margin:12px 0;color:var(--sub);font-size:12px;letter-spacing:.07em}

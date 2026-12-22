@@ -136,29 +136,29 @@
 <pre>{
   "schema": 1,
   "app": "s2hwctl",
-  "version": "2.0.6",
-  "min_from": "2.0.5",
-  "published": "2026-12-20 10:00",
-  "notes": "风扇曲线支持按盘位单独设置；修复关机音效偶发不响",
+  "version": "&lt;ver&gt;",
+  "min_from": "&lt;min_ver&gt;",
+  "published": "&lt;YYYY-MM-DD HH:MM&gt;",
+  "notes": "&lt;更新说明&gt;",
   "size": 1834201,
   "sha256": "…",
-  "url": "s2hw-update-2.0.6.tar.gz",
-  "mirrors": ["https://gitee.com/…/s2hw-update-2.0.6.tar.gz"]
+  "url": "s2hw-update-&lt;ver&gt;.tar.gz",
+  "mirrors": ["&lt;发布目录 raw 直链&gt;/s2hw-update-&lt;ver&gt;.tar.gz"]
 }</pre>
 <p class="dim"><code>url</code> 写相对文件名即可——客户端按清单所在地址自动拼绝对路径，换 CDN 不用改清单。</p>
 
 <h2>五、发布流程（以后每版就这三步）</h2>
 <pre># 1) 改代码，版本号只改一处
-echo 2.0.6 > server/VERSION
+echo &lt;ver&gt; &gt; server/VERSION
 
 # 2) 打包（版本号写进包内 VERSION，自动算 sha256）
 python publish/build_update.py ^
-  --src . --version 2.0.6 ^
-  --notes-file notes-2.0.6.txt ^
-  --base-url https://github.com/hapsunnie/wocyber-s2-thermal/releases/download/v2.0.6/ ^
+  --src . --version &lt;ver&gt; ^
+  --notes-file notes-&lt;ver&gt;.txt ^
+  --base-url &lt;发布目录的 raw 直链&gt;/ ^
   --out dist
 
-# 3) 把 dist/ 里的两个文件传到同一目录（Release / Gitee / 对象存储），完事</pre>
+# 3) 把 dist/ 里的两个文件传到同一目录（仓库 update-v2 / 对象存储），完事</pre>
 <p>已装应用的机器下次打开管家就会提示。<b>不需要重装 fpk，也不需要动应用中心。</b></p>
 
 <h2>六、安全与边界</h2>
@@ -177,7 +177,7 @@ python publish/build_update.py ^
   <ol>
     <li><b>更新包托管在哪</b>：现阶段默认走你已有的 GitHub Release（<code>releases/latest/download/latest.json</code>），零额外基建，先跑通链路。
     国内下载慢是已知问题，Gitee 镜像已建好（见第九节），客户端默认源已改为 Gitee 优先、GitHub 兜底，无需再动代码。</li>
-    <li><b>允不允许更新器动硬件守护</b>：包里带 <code>agent/s2hw-daemon.py</code> 且内容变化时，会同步到 <code>/usr/local/bin/s2hw-daemon</code> 并重启 <code>s2hw-daemon.service</code>（只在当前 active 时重启）。这关系到灯和风扇的交接，确认可以这样做，还是只更新 Web 侧、守护仍随 fpk 走？</li>
+    <li><b>允不允许更新器动硬件守护</b>：包里带 <code>agent/s2hw-daemon.py</code> 且内容变化时，会同步到 <code>/usr/local/bin/s2hw-daemon.py</code> 并重启 <code>s2hw-daemon.service</code>（只在当前 active 时重启）。这关系到灯和风扇的交接，确认可以这样做，还是只更新 Web 侧、守护仍随 fpk 走？</li>
     <li><b>要不要改应用中心显示的版本</b>：<code>/var/apps/s2hwctl/manifest</code> 里的 version 目前不动，应用中心仍显示 2.0.5，管家页脚显示在线版本。改了能在应用中心看到新号，但有被 appcenter 覆盖的风险，建议先不动。</li>
   </ol>
 </div>
@@ -229,27 +229,27 @@ bash /tmp/s2hw-update/install/install-online-update.sh --restore /vol1/@appdata/
 授权方式：GitHub 私人令牌（repo + admin:repo_hook），Gitee 侧自动在 GitHub 建 webhook，push 后约 5 分钟内同步
 首次同步：请求 10:29:15 → 完成 10:29:22，61 个提交全部落地，分支名 main
 raw 实测：https://gitee.com/hapsunnie/wocyber-s2-thermal/raw/main/SHA256SUMS.txt → 200 / 3188 B</pre>
-<p><b>发版只维护一处</b>：把 <code>update/latest.json</code> 与 <code>update/s2hw-update-&lt;ver&gt;.tar.gz</code>（<code>build_update.py --out update</code> 直接产出，<code>--base-url</code> 留空走相对路径）提交到 GitHub 仓的 <code>update/</code> 目录并 push，Gitee 自动跟上，不需要在 Gitee 上手动提交任何东西。
+<p><b>发版只维护一处</b>：把 <code>latest.json</code> 与 <code>s2hw-update-&lt;ver&gt;.tar.gz</code>（<code>build_update.py --out update</code> 直接产出，<code>--base-url</code> 留空走相对路径）提交到 GitHub 仓的 <code>update/</code> 目录并 push，Gitee 自动跟上，不需要在 Gitee 上手动提交任何东西。
 镜像只同步 git 内容，不认 Release 附件，所以<b>发布物必须进仓库</b>，Release 附件只作备份留存。</p>
 <p class="dim">清单里 <code>url</code> 写的是相对文件名，客户端会按「清单实际来源」拼路径，所以同一份 latest.json 放 GitHub 和 Gitee 都成立，不用各维护一套。
 多源按顺序回退，前面的 4 秒超时/404 才走下一个；检查结果缓存 6 小时，不会每次开页面都去撞墙。</p>
 
 <h2>十、一条通道承载三类载荷：应用 / 基础包（含 dtb）/ 自愈包</h2>
-<p>管家只做三件事：<b>发现新版本、提示、按各包自己的接口把它装上</b>。基础包与自愈包都<b>不进应用包、不进 fpk</b>，而是作为独立文件放在 <code>update/</code> 目录，由清单引用。同一个 <code>latest.json</code> 可以只带其中任意一段、也可以三段并列，用户点一次「立即更新」按 app → 基础包 → 自愈包 顺序执行。</p>
+<p>管家只做三件事：<b>发现新版本、提示、按各包自己的接口把它装上</b>。基础包与自愈包都<b>不进应用包、不进 fpk</b>，而是作为独立文件放在发布目录（当前 <code>update-v2/</code>），由清单引用。同一个 <code>latest.json</code> 可以只带其中任意一段、也可以三段并列，用户点一次「立即更新」按 app → 基础包 → 自愈包 顺序执行。</p>
 
 <h3>清单格式（三段，全部可选）</h3>
-<pre>"version": "2.0.7", "url": "s2hw-update-2.0.7.tar.gz", "sha256": "…",
+<pre>"version": "&lt;ver&gt;", "url": "s2hw-update-&lt;ver&gt;.tar.gz", "sha256": "…",
 "system": {                       ← 基础包：承载 dtb、fnEnv 的 fdtfile、board.json、scsi 单元
-  "type": "s2-base-pkg", "version": "1.0.9",
-  "url": "s2-base-pkg-1.0.9.run", "sha256": "…", "size": 45296,
-  "min_from": "1.0.6", "reboot": true
+  "type": "s2-base-pkg", "version": "&lt;base_ver&gt;",
+  "url": "s2-base-pkg-&lt;base_ver&gt;.run", "sha256": "…", "size": 45296,
+  "min_from": "&lt;base_min&gt;", "reboot": true
 },
 "heal": {                         ← 自愈包：只做档位收敛，不含 dtb / fdtfile
-  "type": "s2-heal", "version": "2.0.3",
-  "url": "S2自愈-2.0.3.run", "sha256": "…", "size": 13455,
+  "type": "s2-heal", "version": "&lt;heal_ver&gt;",
+  "url": "S2自愈-&lt;heal_ver&gt;.run", "sha256": "…", "size": 13455,
   "min_from": "", "mode": ""      ← mode 留空 = 沿用设备当前档位 a/b/c
 }</pre>
-<p>发布侧一行搞定：<code>build_update.py --src app --version 2.0.7 --out update --system-pkg s2-base-pkg-1.0.9.run --system-reboot --heal-pkg S2自愈-2.0.3.run</code>，两个包会被复制进 <code>update/</code> 并算好 sha256。</p>
+<p>发布侧一行搞定：<code>build_update.py --src app --version &lt;ver&gt; --out update --system-pkg s2-base-pkg-&lt;base_ver&gt;.run --system-reboot --heal-pkg S2自愈-&lt;heal_ver&gt;.run</code>，两个包会被复制进发布目录并算好 sha256。</p>
 
 <h3>依赖关系：dtb 走基础包，不走自愈包</h3>
 <p>基础包自己的清单里有 <b>dtb copy + <code>fnEnv.txt</code> 的 <code>fdtfile=</code> + board.json + rtc conf + scsi-rescan.service</b>，而自愈包刻意做成「与 base 版本脱敏」——它只认 <code>/var/lib/s2-ref/active/manifest.json</code>，回写一律调库内基础包安装器。所以：<b>dtb 补丁 = 基础包新版本</b>，自愈包换代时 base 不用重发，两者互不绑定。</p>
@@ -264,10 +264,10 @@ raw 实测：https://gitee.com/hapsunnie/wocyber-s2-thermal/raw/main/SHA256SUMS.
 <p class="dim">版本探测：基础包从 <code>/var/lib/s2-ref/s2-base-pkg-&lt;ver&gt;.run</code> 文件名反推；自愈包从 <code>/usr/local/sbin/s2-heal.sh</code> 头部「· X.Y.Z 合一包」反推；都不额外造状态文件。自愈包<i>升档不降档</i>：升级时目标档位取清单 <code>mode</code>，留空则沿用设备当前档位，绝不会因为一次更新把 C 档用户悄悄退回 A 档；设备上还没装自愈（none）且清单没写 <code>mode</code> 时，该段只<b>跳过并记录</b>，不算失败。</p>
 
 <h3>硬件守护的更新护栏（C 方案，已定）</h3>
-<p>应用包里的 <code>agent/s2hw-daemon.py</code> 与 <code>/usr/local/bin/s2hw-daemon</code> 内容不同时，更新器会同步它——这是唯一「写应用目录之外并重启 root 服务」的动作，所以加了四道约束：</p>
+<p>应用包里的 <code>agent/s2hw-daemon.py</code> 与 <code>/usr/local/bin/s2hw-daemon.py</code> 内容不同时，更新器会同步它——这是唯一「写应用目录之外并重启 root 服务」的动作，所以加了四道约束：</p>
 <table>
   <tr><th>环节</th><th>做法</th><th>失败时</th></tr>
-  <tr><td>① 是否要动</td><td>逐字节比较应用内副本与 <code>/usr/local/bin/s2hw-daemon</code>，相同则完全跳过（不写、不 reload、不重启）</td><td>—</td></tr>
+  <tr><td>① 是否要动</td><td>逐字节比较应用内副本与 <code>/usr/local/bin/s2hw-daemon.py</code>，相同则完全跳过（不写、不 reload、不重启）</td><td>—</td></tr>
   <tr><td>② 换之前</td><td><code>py_compile</code> 预检新文件</td><td>直接抛错，系统里一个字节都没改</td></tr>
   <tr><td>③ 换 + 重启</td><td>备份旧二进制到 <code>var/update/daemon-prev-&lt;ts&gt;</code>，替换、<code>daemon-reload</code>，仅当原本 active 才 restart</td><td>—</td></tr>
   <tr><td>④ 装后确认</td><td>8 秒内必须回到 <code>active</code>，再等 3 秒仍 active（防崩溃循环）</td><td>换回旧二进制 + reload + restart，日志写「已回滚守护」；无旧版本可回滚则明示需手工检查</td></tr>

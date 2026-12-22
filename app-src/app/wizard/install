@@ -36,11 +36,11 @@
         "items": [
             {
                 "type": "tips",
-                "helpText": "项目仓库：https://github.com/hapsunnie/wocyber-s2-thermal —— 温控 DTB r1、自愈包（1.0.1 最小版 / 1.1.17-r12 带守卫）、NPU 修复脚本与 SHA256SUMS 都在这里。"
+                "helpText": "项目仓库：https://github.com/hapsunnie/wocyber-s2-thermal —— 机身 DTB 补丁、自愈包（最小版 / 带守卫版）、NPU 修复脚本与 SHA256SUMS 都在这里；各包版本以仓库 update-v2 目录与校验值清单为准。"
             },
             {
                 "type": "tips",
-                "helpText": "本应用包的下载与更新：https://github.com/hapsunnie/wocyber-s2-thermal/releases/tag/r1"
+                "helpText": "本应用包的下载与在线更新：https://github.com/hapsunnie/wocyber-s2-thermal —— 仓库 update-v2 目录放着最新 fpk 与升级清单；已装用户无需手动下载，应用会自己检查更新。"
             }
         ]
     }

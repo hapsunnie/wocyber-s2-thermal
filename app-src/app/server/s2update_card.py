@@ -78,15 +78,19 @@ def _cache_state():
 
 
 def _spawn_check():
-    """打开卡片时没缓存就在后台真查一次；30 秒内不重复拉，避免刷页面把源刷爆。"""
-    stamp = os.path.join(U.UPD_DIR, "check.launch")
+    """打开卡片时没缓存就在后台真查一次；30 秒内不重复拉，避免刷页面把源刷爆。
+
+    去抖标记落 /run（tmpfs）：它只是"30 秒内别再拉"的瞬时凭据，重启/清理掉无所谓，
+    没理由为它每半分钟在 eMMC 上写一笔（离线时卡片一开着就会一直触发）。
+    """
+    stamp = os.path.join(os.environ.get("S2_RUN_DIR", "/run/s2hwctl"), "check.launch")
     try:
         if time.time() - os.path.getmtime(stamp) < 30:
             return False
     except Exception:
         pass
     try:
-        os.makedirs(U.UPD_DIR, exist_ok=True)
+        os.makedirs(os.path.dirname(stamp), exist_ok=True)
         with open(stamp, "w", encoding="utf-8") as f:
             f.write(str(int(time.time())))
         subprocess.Popen([sys.executable, os.path.abspath(__file__), "check"],

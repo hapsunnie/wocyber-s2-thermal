@@ -222,8 +222,8 @@ restore_ledset() {
             fi
             ;;
         steady)
-            if [ -x /usr/local/bin/s2hw-daemon ]; then
-                /usr/local/bin/s2hw-daemon --handback --steady-sata >/dev/null 2>&1 || true
+            if [ -x /usr/local/bin/s2hw-daemon.py ]; then
+                /usr/local/bin/s2hw-daemon.py --handback --steady-sata >/dev/null 2>&1 || true
                 log_msg "sata LEDs handed back as steady green (HANDOVER_SATA=steady)"
             fi
             ;;
@@ -248,16 +248,16 @@ stop_process() {
             : > "$HANDOFF_FLAG" 2>/dev/null
         fi
         systemctl stop s2hw-daemon >/dev/null 2>&1
-        if [ -x /usr/local/bin/s2hw-daemon ] \
+        if [ -x /usr/local/bin/s2hw-daemon.py ] \
            && ! systemctl is-active --quiet s2hw-daemon 2>/dev/null; then
             if [ "$(handover_mode)" = "steady" ]; then
-                /usr/local/bin/s2hw-daemon --handback --steady-sata >/dev/null 2>&1 || true
+                /usr/local/bin/s2hw-daemon.py --handback --steady-sata >/dev/null 2>&1 || true
             else
-                /usr/local/bin/s2hw-daemon --handback >/dev/null 2>&1 || true
+                /usr/local/bin/s2hw-daemon.py --handback >/dev/null 2>&1 || true
             fi
         fi
-    elif [ -x /usr/local/bin/s2hw-daemon ]; then
-        /usr/local/bin/s2hw-daemon --handback >/dev/null 2>&1 || true
+    elif [ -x /usr/local/bin/s2hw-daemon.py ]; then
+        /usr/local/bin/s2hw-daemon.py --handback >/dev/null 2>&1 || true
     fi
     rm -f "$HANDOFF_FLAG" 2>/dev/null
     # 4) 灯交回系统后，把原生 led-set 拉起来，硬盘灯立刻回到「系统默认」而不是等 IO

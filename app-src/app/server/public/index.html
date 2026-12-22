@@ -235,13 +235,14 @@ label.row > input[type=text],label.row > input[type=password],label.row > select
     <div class="state" id="d-led-state">正在读取硬盘状态…</div>
     <label>灯光覆盖
       <select id="d-ovr">
+        <option value="heartbeat">休眠时绿色心跳（默认 · 几乎不占资源）</option>
+        <option value="orange">休眠时亮黄色（红绿同亮 · 零开销）</option>
         <option value="restore">系统原生</option>
-        <option value="orange">休眠时亮橙色</option>
         <option value="off">强制熄灭</option>
       </select>
     </label>
     <div class="btns"><button id="d-ovr-apply">应用</button></div>
-    <p class="hint">系统原生：绿=ata 读写才闪、红灭，写一次后本应用彻底放手。橙/灭会一直干预；原色以外的选择会标橙。</p>
+    <p class="hint">绿色心跳（默认）：盘睡下时绿灯亮 2 秒、灭 2 秒缓缓明灭，睡着的盘一眼可见，又不像读写灯那样快闪；醒着照旧绿闪。点亮由管家在自己的巡检拍里完成，只多两次写节点，不占内存、CPU 开销可忽略。黄色：睡下时红绿两支灯同时常亮（本机两支独立二值灯，同亮呈草黄），进入与退出休眠各写两次节点，此后一个字节都不写，不做软件 PWM、不做用户态翻转，单核开销为零。系统原生：绿灯交回内核 ata，写一次后彻底放手。</p>
   </section>
 
   <section class="card col-4">

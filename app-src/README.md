@@ -115,7 +115,7 @@ Gitee（`hapsunnie/wocyber-s2-thermal`，Pull 镜像）5 分钟内自动同步�
 ## 边界（升级器只做这些）
 
 - 覆盖 `server/ agent/ power/ ui/`（`rsync --delete`）与 `scripts/ cards/ modules/`（增量）；
-- 硬件守护：`agent/s2hw-daemon.py` 与 `/usr/local/bin/s2hw-daemon` 不同才动手 → `py_compile` 预检 → 备份旧二进制 → 替换 + `daemon-reload` → 原本 active 才重启 → 8 秒内须回 active 且 3 秒后仍 active，否则换回旧版重起（C 方案）；
+- 硬件守护：`agent/s2hw-daemon.py` 与 `/usr/local/bin/s2hw-daemon.py` 不同才动手 → `py_compile` 预检 → 备份旧二进制 → 替换 + `daemon-reload` → 原本 active 才重启 → 8 秒内须回 active 且 3 秒后仍 active，否则换回旧版重起（C 方案）；
 - 不碰 `etc/`（配置）、`var/`（用户脚本/日志/备份）、`cmd/`、`manifest`、`/vol1` 其它目录、eMMC 引导；
 - 覆盖前备份到 `var/update/backup-*.tar.gz`（保留 2 份），失败自动回滚并重启；
 - 版本真源是 `app/server/VERSION`，打包时由 `--version` 写入包内。

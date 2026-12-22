@@ -51,9 +51,11 @@ chmod +x "$S"/*.sh 2>/dev/null
 # ---- 硬件守护 ----
 mkdir -p /etc/s2hwctl /var/lib/s2hwctl
 if [ -n "$AGENT_SRC" ] && [ -f "$AGENT_SRC/s2hw-daemon.py" ]; then
-    install -m 0755 "$AGENT_SRC/s2hw-daemon.py" /usr/local/bin/s2hw-daemon 2>/dev/null \
-        && echo "==> s2hw-daemon 已更新（/usr/local/bin/s2hw-daemon）" >> "$VAR_DIR/server.log" 2>/dev/null
+    install -m 0755 "$AGENT_SRC/s2hw-daemon.py" /usr/local/bin/s2hw-daemon.py 2>/dev/null \
+        && echo "==> s2hw-daemon 已更新（/usr/local/bin/s2hw-daemon.py）" >> "$VAR_DIR/server.log" 2>/dev/null
     install -m 0644 "$AGENT_SRC/s2hw-daemon.service" /etc/systemd/system/s2hw-daemon.service 2>/dev/null
+    # 旧版落在 /usr/local/bin/s2hw-daemon（无 .py 后缀）：删掉，避免两代二进制并存
+    rm -f /usr/local/bin/s2hw-daemon 2>/dev/null
 else
     echo "!! 未找到 s2hw-daemon（$AGENT_SRC），沿用现有版本" >> "$VAR_DIR/server.log" 2>/dev/null
 fi

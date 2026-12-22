@@ -68,7 +68,7 @@ systemctl is-active s2hw-daemon >/dev/null 2>&1 \
     || echo "  ! s2hw-daemon 未运行（灯/风扇由内核默认行为接管）"
 echo "  fan.conf:      $(grep -v '^#' "$CONF_DIR/fan.conf" 2>/dev/null | tr '\n' ' ')"
 echo "  led-override:  $(grep -v '^#' "$CONF_DIR/led-override.conf" 2>/dev/null | tr '\n' ' ')"
-echo "  fan-status:    $(grep -v '^#' /var/lib/s2hwctl/fan-status 2>/dev/null | tr '\n' ' ')"
+echo "  fan-status:    $(grep -v '^#' /run/s2hwctl/fan-status 2>/dev/null | tr '\n' ' ')"
 
 sec "兼容模块（patches.d）"
 if [ -d /etc/s2hwctl/patches.d ]; then

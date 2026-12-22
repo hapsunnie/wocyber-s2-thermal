@@ -73,7 +73,7 @@ JSON
 [ "$ok" = "1" ] && rm -rf "$DIR"
 exit 0
 '''
-DAEMON_BIN = os.environ.get("S2_DAEMON_BIN", "/usr/local/bin/s2hw-daemon")
+DAEMON_BIN = os.environ.get("S2_DAEMON_BIN", "/usr/local/bin/s2hw-daemon.py")
 DAEMON_UNIT = os.environ.get("S2_DAEMON_UNIT", "/etc/systemd/system/s2hw-daemon.service")
 # 应用中心的生命周期回调不在 @appcenter 目录里，而在 /var/apps/<app>/cmd/。
 # 在线升级要一并更新它们（卸载清理、重装接回 timer 都靠这两个文件），所以单独一个落点。
@@ -298,18 +298,30 @@ class Runner:
         return ""
 
     def _app_port(self):
-        port = os.environ.get("S2_APP_PORT", "")
-        if port:
-            return port
-        for p in (os.path.join(self.etc, "settings.conf"),):
-            try:
-                with open(p, "r", encoding="utf-8") as f:
-                    for line in f:
-                        m = re.match(r"^\s*PORT\s*=\s*(\d+)", line)
-                        if m:
-                            return m.group(1)
-            except Exception:
-                pass
+        return self.port_str()
+
+    def port_str(self):
+        """应用真实监听端口的唯一解析口径（str）。
+
+        [order] ① 本进程导出的 S2_APP_PORT（server.py 启动时按真实监听口写入）
+                ② 本进程环境变量 PORT（cmd/main 按 settings.conf 起的）
+                ③ settings.conf 的 PORT=（用户/向导明确写入）
+                ④ 18899
+        绝不允许"读不到就退回 18899"直接参与判断：端口是用户可改的，
+        猜错的两个后果都很难看 —— 重启后探活探不到自己（误判失败 → 回滚），
+        或把 18899 写进 install.env，让 install_callback 把用户端口复位。
+        """
+        for k in ("S2_APP_PORT", "PORT"):
+            v = (os.environ.get(k) or "").strip()
+            if v.isdigit():
+                return v
+        try:
+            for line in open(os.path.join(self.etc, "settings.conf"), encoding="utf-8"):
+                m = re.match(r"^\s*PORT\s*=\s*(\d+)", line)
+                if m:
+                    return m.group(1)
+        except Exception:
+            pass
         return "18899"
 
     def fpk_launch(self, d):
@@ -695,14 +707,11 @@ class Runner:
             self._cmd_restart()
 
     def port(self):
+        """重启后探活用的端口：走 port_str() 同一口径，不再只看 settings.conf。"""
         try:
-            for line in open(os.path.join(self.etc, "settings.conf"), encoding="utf-8"):
-                m = re.match(r"^\s*PORT\s*=\s*(\d+)", line)
-                if m:
-                    return int(m.group(1))
-        except Exception:
-            pass
-        return 18899
+            return int(self.port_str())
+        except (TypeError, ValueError):
+            return 18899
 
     def wait_http(self, seconds=25):
         port = self.port()

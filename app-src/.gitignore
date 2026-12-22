@@ -4,3 +4,9 @@ tools/s2upcheck/*.run
 
 # 私钥绝不进仓库：拿到它就能给任何设备推任意载荷
 *.key
+
+# 证书申请材料留在本机 D:\S2项目\Tools\开发者证书\，仓库只留说明
+*.csr
+
+# 发版归档只留说明：包体在 pkg/ 与 update-v2/ 各一份，归档目录不再重复入库
+publish/release-*/*.fpk

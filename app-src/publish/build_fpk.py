@@ -69,6 +69,38 @@ def is_exec(rel):
     return rel.endswith(EXEC_SUFFIX)
 
 
+# manifest 是 KEY=VALUE 纯文本清单：值里绝不允许出现裸换行，否则应用中心解析
+# 到「没有 = 的行」就整包判为不符合要求（2.0.8 首包就栽在这上面）。
+# 多段说明一律用 <br> 串成一行。
+def one_line(text):
+    t = (text or "").replace("\r\n", "\n").replace("\r", "\n")
+    return "<br>".join([p.strip() for p in t.split("\n") if p.strip()])
+
+
+TEXT_SUFFIX = (".py", ".sh", ".js", ".css", ".html", ".md", ".txt", ".json",
+               ".conf", ".service", ".timer", ".cfg", ".ini")
+TEXT_NAMES = {"manifest", "install_callback", "upgrade_callback", "uninstall_callback",
+              "config_callback", "install_init", "upgrade_init", "uninstall_init",
+              "config_init", "main", "config", "privilege", "resource"}
+
+
+def crlf_hits(base, rels):
+    """扫出带 CRLF 的文本文件：.sh/.py 一旦带 \r，shebang 变成 `python3\\r`，
+    被 cmd/main、卸载钩子直接执行时整段交还逻辑静默失效。"""
+    hits = []
+    for rel in rels:
+        p = os.path.join(base, rel)
+        if not os.path.isfile(p):
+            continue
+        name = os.path.basename(p)
+        if not (name.endswith(TEXT_SUFFIX) or name in TEXT_NAMES):
+            continue
+        with open(p, "rb") as fh:
+            if b"\r\n" in fh.read():
+                hits.append(rel.replace("\\", "/"))
+    return hits
+
+
 def parse_manifest(text):
     """解析 KEY=VALUE 纯文本 manifest，返回有序行列表与字段字典。"""
     fields = {}
@@ -97,9 +129,9 @@ def render_manifest(template, version, notes, checksum):
     if old_ver:
         desc = desc.replace(old_ver, version)
     fields["desc"] = desc
-    # changelog 顶部插入新条目
+    # changelog 顶部插入新条目（多行说明压成一行 <br>，值里不许有裸换行）
     cl = fields.get("changelog", "")
-    entry = "v%s｜%s" % (version, notes.strip())
+    entry = "v%s｜%s" % (version, one_line(notes))
     fields["changelog"] = (entry + "<br>" + cl) if cl else entry
     fields["checksum"] = checksum
 
@@ -216,6 +248,29 @@ def build(version, notes, out_dir, check_only=False):
             for p in problems:
                 log("✗ " + p)
             sys.exit("自检未通过，拒绝打包 fpk")
+
+        # ---- 形态门控 1：manifest 每一行都必须是 KEY=VALUE ----
+        bad_lines = [(i + 1, ln) for i, ln in enumerate(outer_manifest.split("\n"))
+                     if ln.strip() and not ln.startswith("#") and "=" not in ln]
+        if bad_lines:
+            for n, ln in bad_lines[:5]:
+                log("✗ manifest 第 %d 行不是 KEY=VALUE：%s" % (n, ln[:80]))
+            sys.exit("manifest 里有裸换行（值被折断），应用中心会判包不合规，拒绝打包")
+
+        # ---- 形态门控 2：文本文件不许是 CRLF ----
+        rels = []
+        for d in ("app", "cmd", "wizard"):
+            base = os.path.join(APP, d)
+            for root, dirs, files in os.walk(base):
+                dirs[:] = [x for x in dirs if not should_skip(x)]
+                for f in files:
+                    rels.append(os.path.relpath(os.path.join(root, f), APP))
+        rels.append("manifest")
+        bad_eol = crlf_hits(APP, rels)
+        if bad_eol:
+            for r in bad_eol[:8]:
+                log("✗ CRLF 行尾：%s" % r)
+            sys.exit("以上文件是 Windows 行尾（shebang 会变成 python3\\r），拒绝打包")
 
         os.makedirs(out_dir, exist_ok=True)
         fpk_path = os.path.join(out_dir, "s2hwctl-%s.fpk" % version)

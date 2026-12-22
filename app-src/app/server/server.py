@@ -50,6 +50,11 @@ import s2update  # noqa: E402  在线更新（s2update-1.0.0）
 HERE = os.path.dirname(os.path.abspath(__file__))
 PUBLIC = os.path.join(HERE, "public")
 PORT = int(os.environ.get("PORT", "18899"))
+# [port-truth] 本进程就是按这个端口起的，把它导出给同进程的更新模块（s2update /
+# s2update_apply）：重启后探活、fpk 升级写 install.env 都必须用这个真实端口，
+# 而不是去 settings.conf 猜——猜错会「探不到自己」→ 误判失败并回滚，
+# 或把 18899 写回去把用户自定义端口复位。
+os.environ["S2_APP_PORT"] = str(PORT)
 AGENT = os.environ.get("S2_AGENT_URL", "http://127.0.0.1:8899")
 VAR_DIR = os.environ.get("S2_VAR_DIR", "/var/apps/s2hwctl/var")
 ETC_DIR = os.environ.get("S2_ETC_DIR", "/var/apps/s2hwctl/etc")

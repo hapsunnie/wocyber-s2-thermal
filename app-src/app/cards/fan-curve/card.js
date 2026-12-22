@@ -56,6 +56,24 @@
     el.className = mute ? 'mute' : '';
   }
 
+  /* 每盘电源状态明细（后端与 fnOS 资源管理同一条 `smartctl -n standby`）：
+     "sda=standby sdb=active" → "sda 已休眠 · sdb 运行中"，挂在“硬盘状态”的 title 上。 */
+  function pwrDetail(s) {
+    var raw = String(s || '').trim();
+    if (!raw) return '';
+    var TX = { standby: '已休眠', sleeping: '已休眠', active: '运行中', idle: '空闲', unknown: '未知' };
+    return raw.split(/\s+/).map(function (kv) {
+      var p = kv.split('=');
+      return (p[0] || '') + ' ' + (TX[p[1]] || p[1] || '');
+    }).join(' · ');
+  }
+
+  function setHddPwr(d) {
+    setMeta('hdd-pwr', TX_PWR, d.hdd_pwr, true);
+    var el = q('hdd-pwr');
+    if (el && d.disk_pwr) el.title = pwrDetail(d.disk_pwr);
+  }
+
   function restoreSnapshot() {
     if (!SNAP) return;
     FIELDS.forEach(function (k) {
@@ -348,7 +366,7 @@
        / 硬盘电源状态。以前它们挤在同一个 <b data-fv5="src"> 上，才会出现 hwmon⇄external 来回跳。 */
     setMeta('ctrl-src', TX_CTRL, d.source, false);
     setMeta('temp-src', TX_TEMP, d.hdd_source, false);
-    setMeta('hdd-pwr', TX_PWR, d.hdd_pwr, true);
+    setHddPwr(d);
     q('cpu').textContent = (d.cpu_temp === undefined || d.cpu_temp === null) ? '—' : d.cpu_temp;
     q('hdd').textContent = (d.hdd_max_temp === undefined || d.hdd_max_temp === null) ? '—' : d.hdd_max_temp;
 
@@ -475,6 +493,7 @@
     if (s.fan_source !== undefined) d.hdd_source = s.fan_source;   /* 取温通道 */
     if (s.duty_source !== undefined) d.source = s.duty_source;     /* 温控来源 */
     if (s.hdd_pwr !== undefined) d.hdd_pwr = s.hdd_pwr;            /* 硬盘电源状态 */
+    if (s.disk_pwr !== undefined) d.disk_pwr = s.disk_pwr;          /* 每盘电源状态明细 */
     if (s.cpu_temp !== undefined) d.cpu_temp = s.cpu_temp;
     if (s.hdd_max_temp !== undefined) d.hdd_max_temp = s.hdd_max_temp;
     if (s.fan_mode !== undefined) d.mode_rt = s.fan_mode;
@@ -483,7 +502,7 @@
     q('duty').innerHTML = (duty === null ? '—' : Math.round(duty) + '<em>%</em>');
     setMeta('ctrl-src', TX_CTRL, d.source, false);
     setMeta('temp-src', TX_TEMP, d.hdd_source, false);
-    setMeta('hdd-pwr', TX_PWR, d.hdd_pwr, true);
+    setHddPwr(d);
     q('cpu').textContent = (d.cpu_temp === undefined || d.cpu_temp === null) ? '—' : d.cpu_temp;
     q('hdd').textContent = (d.hdd_max_temp === undefined || d.hdd_max_temp === null) ? '—' : d.hdd_max_temp;
     syncCursor();

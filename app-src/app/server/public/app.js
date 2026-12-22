@@ -323,9 +323,17 @@ function drawTrend() {
 }
 
 /* ---------- 状态灯泡 ---------- */
+const BULB_PERIOD = 4000;   /* 与真灯「亮 2 秒 / 灭 2 秒」同一节律；也是各盘位灯的对齐基准 */
 function setBulb(id, mode) {
   const el = document.getElementById(id);
-  if (el) el.className = 'bulb ' + (mode || '');
+  if (!el) return;
+  const cls = 'bulb ' + (mode || '');
+  /* 同类名不再重写，否则每 4 秒刷一次会重启动画，两颗灯各走各的相位 */
+  if (el.className === cls) return;
+  el.className = cls;
+  /* 心跳档：负 delay 把相位钉到绝对时钟上，几颗灯无论先后进入休眠都同步明灭 */
+  if (mode === 'gb') el.style.animationDelay = (-(Date.now() % BULB_PERIOD)) + 'ms';
+  else el.style.animationDelay = '';
 }
 
 /* 硬盘数量：s2hw-daemon 写入的 disks 是每盘温度快照，形如 "sda=33 sdb=41"，
@@ -418,28 +426,29 @@ function renderLive(d) {
   }
 
   /* 硬盘灯：右上角两槽各一颗预览灯，颜色跟守护上报的**真实**状态走，不再按配置值猜。
-     work=绿灯交内核 ata（有读写才闪）/ orange=休眠橙常亮 / dark=休眠灯灭 /
-     off=强制全灭 / none=该槽无盘。没有上报（旧守护）时才退回按盘数与覆盖档推断。 */
-  const dovr0 = ((d.conf || {}).led_override || {}).sata || 'restore';
-  /* auto / breathe 与 restore 是同一行为，统一按 restore 画（不再有第二个「自动」档） */
-  const dovr = (dovr0 === 'breathe' || dovr0 === 'auto') ? 'restore' : dovr0;
+     work=绿灯交内核 ata（有读写才闪）/ beat=休眠绿心跳 / orange=休眠橙常亮 /
+     dark=休眠灯灭 / off=强制全灭 / none=该槽无盘。没有上报（旧守护）时才退回按盘数与覆盖档推断。 */
+  const dovr0 = ((d.conf || {}).led_override || {}).sata || 'heartbeat';
+  /* auto / breathe 是历史档位名，后端已归一为 heartbeat，这里只做显示兜底 */
+  const dovr = (dovr0 === 'breathe' || dovr0 === 'auto') ? 'heartbeat' : dovr0;
   const nDisk = diskCount(d.disks);
   const sataNow = String(d.sata_state || '').trim().split(/\s+/).filter(Boolean);
   /* 示意灯的颜色只跟「实测」走（守护在 auto / restore 档每拍只读 brightness 上报）：
-     on=亮→绿 / off=灭→黑 / empty=空槽→黑 / error=掉盘或链路故障→红 / orange=休眠橙。
-     原生档下绿不绿由系统实际灯决定，不再按配置猜（旧版一律灰，跟真实状态对不上）。 */
+     on=亮→绿 / off=灭→黑 / empty=空槽→黑 / error=掉盘或链路故障→红 / beat=休眠绿心跳 /
+     orange=休眠橙。原生档下绿不绿由系统实际灯决定，不再按配置猜（旧版一律灰，跟真实状态对不上）。 */
   const BULB_OF = {
-    on: 'g', work: 'g', green: 'g', native: 'g',
+    on: 'g', work: 'g', green: 'g', native: 'g', beat: 'gb',
     off: 'black', dark: 'black', none: 'black', empty: 'black',
     sleeping: 'black', standby: 'black',
-    orange: 'o', amber: 'o',
+    orange: 'y', amber: 'y', yellow: 'y',
     error: 'r', fail: 'r', fault: 'r',
   };
   const slotBulb = (i) => {
     if (dovr === 'off') return 'grey';
     if (sataNow[i]) return BULB_OF[sataNow[i]] || 'grey';
-    /* 旧守护没有 sata_state：没盘给黑，有盘按档位保守给色 */
+    /* 旧守护没有 sata_state：没盘给黑，有盘按档位保守给色（心跳档给流动的绿心跳） */
     if (nDisk <= 0) return 'black';
+    if (dovr === 'heartbeat') return 'gb';
     return dovr === 'orange' ? 'grey' : 'g';
   };
   setBulb('d-bulb1', slotBulb(0));
@@ -450,7 +459,8 @@ function renderLive(d) {
   const slotText = sataNow.length
     ? sataNow.map((s, i) => '槽' + (i + 1) + ' ' + ({
       on: '绿灯亮', off: '熄灭', empty: '空槽', error: '故障',
-      work: '绿灯闪', green: '绿灯闪', orange: '橙色（休眠）', amber: '橙色（休眠）',
+      work: '绿灯闪', green: '绿灯闪', beat: '绿灯心跳（休眠）',
+      orange: '黄色（休眠）', amber: '黄色（休眠）', yellow: '黄色（休眠）',
       dark: '熄灭（休眠）', none: '空槽', sleeping: '熄灭（休眠）', standby: '熄灭（休眠）',
       native: '原生',
     }[s] || s)).join(' · ')
@@ -458,11 +468,14 @@ function renderLive(d) {
   if (dovr === 'off') {
     dState.classList.add('warn');
     dState.textContent = '已手动关闭，硬盘灯现在不亮';
-  } else if (dovr === 'orange') {
-    dState.classList.add('warn');
+  } else if (dovr === 'heartbeat') {
     dState.textContent = (nDisk > 0
-      ? '休眠时亮橙色：睡下的盘亮橙，醒着的照旧绿灯闪'
-      : '休眠时亮橙色：当前没插硬盘') + (slotText ? '　当前：' + slotText : '');
+      ? '休眠时绿灯心跳：睡下的盘亮 2 秒、灭 2 秒缓缓明灭，醒着的照旧绿灯闪；几乎不占资源'
+      : '休眠时绿灯心跳：当前没插硬盘') + (slotText ? '　当前：' + slotText : '');
+  } else if (dovr === 'orange' || dovr === 'yellow') {
+    dState.textContent = (nDisk > 0
+      ? '休眠时亮黄色：睡下的盘红绿同亮呈草黄，常量亮度、零 PWM 开销，醒着的照旧绿灯闪'
+      : '休眠时亮黄色：当前没插硬盘') + (slotText ? '　当前：' + slotText : '');
   } else if (nDisk > 0) {
     dState.textContent = '检测到硬盘，有读写时绿灯闪'
       + (slotText ? '　当前：' + slotText : '');
@@ -507,11 +520,10 @@ function paintNative(n) {
 function renderConfig(d) {
   /* 电源灯覆盖：默认值 = restore（系统原生原色），老配置照原样回填 */
   $('#p-ovr').value = (d.conf.led_override || {}).power || 'restore';
-  /* 硬盘灯覆盖：auto / breathe 与 restore 是同一个行为（绿交回 ata、红灭），
-     界面只留「系统原生（原色）」一项，老配置里的旧值一律归一到 restore 显示。
-     （auto 只是每拍纠偏、restore 写一次放手，观感相同，摆两个选项纯属冗余） */
-  let sataOvr = (d.conf.led_override || {}).sata || 'restore';
-  if (sataOvr === 'breathe' || sataOvr === 'auto') sataOvr = 'restore';
+  /* 硬盘灯覆盖：默认值 = heartbeat（休眠绿心跳，亮 2 s 灭 2 s、几乎不占资源）；
+     老配置里的 auto / breathe 由后端归一到 heartbeat，这里再兜一次底。 */
+  let sataOvr = (d.conf.led_override || {}).sata || 'heartbeat';
+  if (sataOvr === 'breathe' || sataOvr === 'auto') sataOvr = 'heartbeat';
   $('#d-ovr').value = sataOvr;
 
   /* 风扇：温控表单已拆成独立卡片（fan-curve），这里不再回填任何风扇控件 */
