@@ -4,13 +4,13 @@
   "kind": "fpk",
   "version": "2.0.8",
   "min_from": "2.0.5",
-  "published": "2026-12-23 02:10",
-  "notes": "更新进度条全程可见：应用重启期间继续推进，不再停在 0%\n点更新后立即显示进度，不用等第一次刷新",
+  "published": "2026-12-23 15:04",
+  "notes": "脚本可带参数运行：右键选「带参数运行」，填入启动参数后执行\n更新提示更精准：当前版本不低于线上时不再重复提示更新\n硬盘灯说明文字精简",
   "size": 331468,
   "sha256": "062013262a71140d4ea6dab0107586e31d8ddd2d852bf3764f2fa4e655131beb",
   "url": "s2hwctl-2.0.8.fpk",
   "mirrors": [],
-  "latest": "2.0.8.4",
+  "latest": "2.0.8.5",
   "base": {
     "kind": "fpk",
     "version": "2.0.8",
@@ -21,11 +21,11 @@
   },
   "patch": {
     "kind": "tar.gz",
-    "version": "2.0.8.4",
+    "version": "2.0.8.5",
     "min_base": "2.0.8",
-    "size": 274905,
-    "sha256": "9156f76609ef85e91e323dd19a4fead25b87ba48e815d566620603a95fcc8d26",
-    "url": "s2hw-update-2.0.8.4.tar.gz",
+    "size": 273941,
+    "sha256": "88d45d9d23fb19c20975c03c319fe50d499060fd3fe91985e6071a632582b23f",
+    "url": "s2hw-update-2.0.8.5.tar.gz",
     "mirrors": [],
     "files": 40
   },
@@ -49,5 +49,5 @@
     "reboot": false
   },
   "sig_alg": "ed25519",
-  "sig": "xmaa1U12pq7jCN1zHjyAFaObiBxh4gtHIwbe9vWMyCV0sHYBM5lCy8Hu2QOR77lGesy41zFtMOAcZyWePEuMDw=="
+  "sig": "NLj9tf5rdHFjyG2ppoemv2kKIH7TcKNjMAX7MX4WVlKVAE/e+feDAG+dcCgU/T9cDVT1fwCAWceowawcdL/ZAA=="
 }
