@@ -1,0 +1,37 @@
+{
+  "schema_version": "moo",
+  "source_info": {
+    "name": "wocyber-s2-thermal",
+    "author": "hapsunnie",
+    "homepage": "https://github.com/hapsunnie/wocyber-s2-thermal",
+    "description": "S2 硬件管家（wocyber 衍生）—— 电源灯、硬盘灯、风扇、蜂鸣器、定时开关机的可视化控制台。",
+    "updated_at": "2026-12-23T15:04:00+08:00"
+  },
+  "apps": {
+    "s2hwctl": {
+      "display_name": "S2 硬件管家（wocyber 衍生）",
+      "version": "2.0.8",
+      "app_type": "fpk",
+      "platform": ["arm"],
+      "install_type": "系统空间",
+      "service_port": 18899,
+      "min_fnos": "0.9.0",
+      "categories": ["驱动"],
+      "desc": "专为智小惠S2 NAS 刷飞牛 fnOS 定制的 S2 硬件管家：电源灯、硬盘灯、风扇、蜂鸣器、定时开关机全部收进一个可视化控制台，无需 SSH 即可随手调节；内置「脚本拖放修复窗口」，把 .sh / .run 拖进去就能执行并实时查看日志。本版起不自带任何硬件补丁：不刷 DTB、不跑 install_all.sh / deploy.sh、不做自愈、不装私有风扇驱动、不直控 GPIO，一切走 DTB 标准节点与内核标准接口。温控按 CPU 与硬盘各自 4 个锚点两路取高写 hwmon，检测到镜像内嵌温控引擎时让位不抢；随包带温控曲线卡与在线升级卡，基础包 / 自愈包 / 硬件管家可分别检查升级。",
+      "changelog": "脚本可带参数运行：右键选「带参数运行」，填入启动参数后执行；更新提示更精准，当前版本不低于线上时不再重复提示更新；硬盘灯说明文字精简。",
+      "download_url": "pkg/s2hwctl-2.0.8.fpk",
+      "sha256": "062013262a71140d4ea6dab0107586e31d8ddd2d852bf3764f2fa4e655131beb",
+      "size": 0.32,
+      "size_bytes": 331468,
+      "icon_url": "app-src/app/ui/images/icon-256.png",
+      "readme_url": "README.md",
+      "author": "hapsunnie",
+      "author_url": "https://github.com/hapsunnie",
+      "distributor": "hapsunnie",
+      "homepage": "https://github.com/hapsunnie/wocyber-s2-thermal",
+      "bug_report_url": "https://github.com/hapsunnie/wocyber-s2-thermal/issues",
+      "license": "MIT",
+      "updated_at": "2026-12-23T15:04:00+08:00"
+    }
+  }
+}
